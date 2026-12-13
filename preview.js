@@ -6,14 +6,18 @@ const nickname = document.querySelector("#nickname");
 const leftCaption = document.querySelector("#left");
 const rightCaption = document.querySelector("#right");
 const fontChoice = document.querySelector("#font-choice");
-const guides = document.querySelector("#guides");
+
 const timeline = document.querySelector("#timeline");
 const time = document.querySelector("#time");
 const playButton = document.querySelector("#play");
 const restartButton = document.querySelector("#restart");
 
 const FPS = 60;
-const LAST_FRAME = Number(timeline.max);
+const rateField = document.querySelector("#export-fps");
+const lengthField = document.querySelector("#export-duration");
+const clipInfo = document.querySelector("#clip-info");
+let previewRate = Number(rateField.value);
+let lastFrame = Number(timeline.max);
 const CENTER = canvas.width / 2;
 const TARGET_TITLE_WIDTH = canvas.width / 3;
 const MAX_TITLE_WIDTH = canvas.width * 0.8;
@@ -41,7 +45,7 @@ const maskCanvas = document.createElement("canvas");
 const maskCtx = maskCanvas.getContext("2d", { willReadFrequently: true });
 
 let layout;
-let frame = LAST_FRAME;
+let frame = lastFrame;
 let animationRequest = null;
 
 function fontStyle(family, size) {
@@ -229,42 +233,19 @@ function drawTitle(target, composition, position) {
   drawCenter(target, label, friendBaseline, FRIEND_MOTION, position);
 }
 
-function drawGuides() {
-  ctx.save();
-  ctx.strokeStyle = "#ffffff66";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(CENTER - 26, 540);
-  ctx.lineTo(CENTER + 26, 540);
-  ctx.moveTo(CENTER, 514);
-  ctx.lineTo(CENTER, 566);
-  ctx.stroke();
-  if (layout.title) {
-    ctx.strokeStyle = "#ff981f9c";
-    ctx.setLineDash([8, 8]);
-    ctx.beginPath();
-    for (const x of captionEdges()) {
-      ctx.moveTo(x, 735);
-      ctx.lineTo(x, 1030);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 function drawFrame() {
   if (!layout) return;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  drawTitle(ctx, layout, frame);
-  if (guides.checked) drawGuides();
+  drawTitle(ctx, layout, frame * FPS / previewRate);
+
 }
 
 function showFrame(nextFrame) {
   frame = nextFrame;
   timeline.value = frame;
-  time.value = `${String(frame).padStart(3, "0")} / ${LAST_FRAME}`;
-  timeline.setAttribute("aria-valuetext", `Frame ${frame} of ${LAST_FRAME}`);
+  time.value = `${String(frame + 1).padStart(3, "0")} / ${lastFrame + 1}`;
+  timeline.setAttribute("aria-valuetext", `Frame ${frame + 1} of ${lastFrame + 1}`);
   drawFrame();
 }
 
@@ -276,16 +257,16 @@ function pause() {
 }
 
 function play() {
-  const startFrame = frame === LAST_FRAME ? 0 : frame;
+  const startFrame = frame === lastFrame ? 0 : frame;
   const startTime = performance.now();
   showFrame(startFrame);
   playButton.querySelector("span").textContent = "Pause";
   playButton.querySelector("use").setAttribute("href", "#i-pause");
 
   function tick(now) {
-    const nextFrame = Math.min(LAST_FRAME, startFrame + Math.floor((now - startTime) * FPS / 1000));
+    const nextFrame = Math.min(lastFrame, startFrame + Math.floor(Math.max(0, now - startTime) * previewRate / 1000));
     if (nextFrame !== frame) showFrame(nextFrame);
-    if (frame === LAST_FRAME) pause();
+    if ((now - startTime) * previewRate >= (lastFrame + 1 - startFrame) * 1000) pause();
     else animationRequest = requestAnimationFrame(tick);
   }
   animationRequest = requestAnimationFrame(tick);
@@ -304,7 +285,29 @@ timeline.addEventListener("input", () => {
   pause();
   showFrame(Number(timeline.value));
 });
-guides.addEventListener("change", drawFrame);
+function syncTimeline() {
+  const rate = Number(rateField.value);
+  const count = Math.round(lengthField.valueAsNumber * rate);
+  lengthField.setCustomValidity("");
+  if (!Number.isSafeInteger(count) || count < 1) {
+    pause();
+    clipInfo.textContent = "—";
+    return;
+  }
+  const playing = animationRequest !== null;
+  const atEnd = frame === lastFrame && !playing;
+  const position = Math.round(frame * rate / previewRate);
+  pause();
+  previewRate = rate;
+  lastFrame = count - 1;
+  timeline.max = lastFrame;
+  clipInfo.textContent = rate + " fps · " + Number((count / rate).toFixed(3)) + " s";
+  showFrame(atEnd ? lastFrame : Math.min(position, lastFrame));
+  if (playing && frame < lastFrame) play();
+}
+rateField.addEventListener("change", syncTimeline);
+lengthField.addEventListener("input", syncTimeline);
+syncTimeline();
 
 for (const field of [nickname, leftCaption, rightCaption]) {
   field.addEventListener("input", () => {
@@ -322,7 +325,7 @@ const previewReady = Promise.all([...TITLE_FACES.map(face => face.family), LABEL
   document.fonts.load(`100px "${family}"`)
 )).then(() => {
   updateLayout();
-  showFrame(LAST_FRAME);
+  showFrame(lastFrame);
   for (const control of [playButton, restartButton, timeline]) control.disabled = false;
 });
 

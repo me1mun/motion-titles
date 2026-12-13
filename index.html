@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Motion Titles &amp; Watermarks</title>
-  <script src="watermark.js?v=5" defer></script>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="preview.js?v=5" defer></script>
+  <script src="watermark.js?v=6" defer></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script src="preview.js?v=6" defer></script>
   <script src="export.js" defer></script>
 </head>
 <body>
@@ -24,30 +24,27 @@
 <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
 <symbol id="i-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M7 3v18" /><path d="M3 7.5h4" /><path d="M3 12h18" /><path d="M3 16.5h4" /><path d="M17 3v18" /><path d="M17 7.5h4" /><path d="M17 16.5h4" /></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
-<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
-<symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
 </svg>
   <main class="workspace">
     <nav aria-label="Editor">
-      <button title="Motion title" aria-controls="titles" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-type"></use></svg><span>Motion title</span></button>
-      <button title="Watermark" aria-controls="watermarks" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-stamp"></use></svg><span>Watermark</span></button>
+      <button aria-label="Motion title" title="Motion title" aria-controls="titles" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-type"></use></svg></button>
+      <button aria-label="Watermark" title="Watermark" aria-controls="watermarks" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-stamp"></use></svg></button>
     </nav>
     <div class="editor" id="titles">
       <section class="monitor" aria-labelledby="preview-title">
         <div class="panel-header">
           <div class="monitor-heading">
             <h2 id="preview-title"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>Preview</h2>
-            <span>16:9 · 60 fps</span>
+            <span id="clip-info"></span>
           </div>
-          <label class="guides"><input type="checkbox" id="guides"> Guides</label>
         </div>
         <div class="stage"><canvas id="preview" width="1920" height="1080" role="img" aria-label="Animated title preview"></canvas></div>
         <div class="transport">
           <button type="button" id="play" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><span>Play</span></button>
           <button type="button" id="restart" aria-label="Restart" title="Restart" disabled><svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg><span>Restart</span></button>
-          <input type="range" id="timeline" aria-label="Frame" min="0" max="119" value="119" disabled>
-          <output id="time" for="timeline" aria-live="off">119 / 119</output>
+          <input type="range" id="timeline" aria-label="Frame" min="0" max="149" value="149" disabled>
+          <output id="time" for="timeline" aria-live="off">150 / 150</output>
         </div>
       </section>
 
@@ -64,14 +61,13 @@
             </div>
             <div class="field">
               <label for="left">Left caption</label>
-              <textarea id="left" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">ПОСАДА</textarea>
+              <textarea id="left" rows="2" maxlength="180" spellcheck="false">ПОСАДА</textarea>
             </div>
             <div class="field">
               <label for="right">Right caption</label>
-              <textarea id="right" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">60 ОМБР
+              <textarea id="right" rows="2" maxlength="180" spellcheck="false">60 ОМБР
 ПІДРОЗДІЛ</textarea>
             </div>
-            <p id="caption-hint">Press Enter to add a second line.</p>
           </div>
         </section>
 
@@ -116,7 +112,6 @@
       <section class="monitor">
         <div class="panel-header">
           <div class="monitor-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>Preview</h2><span id="size-info"></span></div>
-          <span class="format">PNG · Alpha</span>
         </div>
         <div class="stage"><canvas id="mark" aria-label="Watermark preview"></canvas></div>
       </section>
@@ -133,12 +128,11 @@
         <section class="settings">
           <h2><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>Corner logos</h2>
           <div id="corners"></div>
-          <p class="format" id="layout-note"></p>
         </section>
         <section class="settings output-panel">
           <div class="fields">
             <div class="field-heading"><label for="opacity"><svg class="icon" aria-hidden="true"><use href="#i-blend"></use></svg>Opacity</label><output id="percent" for="opacity"></output></div>
-            <input id="opacity" type="range" min="1" max="100" value="100">
+            <div class="opacity-track"><input id="opacity" type="range" min="1" max="100" value="100"><i aria-hidden="true"></i></div>
             <button id="png" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Export PNG</button>
             <p id="mark-status" role="status" class="format"></p>
           </div>

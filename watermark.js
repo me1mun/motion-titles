@@ -57,7 +57,6 @@
     const margin = portrait ? 66 : 62;
     const baseScale = (500 + (Math.max(w, h) - 1080) * 0.15) / 626;
     const scale = Math.min(baseScale, (w - margin * 2) / Math.max(1, count * 119 - 18));
-    el("layout-note").textContent = "Bottom · Corps logo (automatic)" + (scale < baseScale ? " · Scaled to fit" : "");
     status.textContent = "Loading…";
     try {
       await loadLibrary();
@@ -89,7 +88,7 @@
 
   function button(text, title, action) {
     const b = document.createElement("button");
-    const icon = { "+": "plus", "←": "arrow-left", "→": "arrow-right", "×": "x" }[text];
+    const icon = { "+": "plus", "×": "x" }[text];
     if (icon) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "icon");
@@ -139,6 +138,59 @@
     library.showModal();
   }
 
+  function enableReorder(handle, card, strip, group, side, index) {
+    if (group.length < 2) return;
+    handle.title += " · Drag to reorder";
+    function move(to) {
+      if (to === index || to < 0 || to >= group.length) return;
+      group.splice(to, 0, group.splice(index, 1)[0]);
+      update();
+    }
+    handle.onkeydown = e => {
+      if (!e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      e.preventDefault();
+      const delta = e.key === "ArrowLeft" ? -1 : 1;
+      const adjacent = delta < 0 ? card.previousElementSibling : card.nextElementSibling;
+      if (!adjacent?.classList.contains("logo-card")) return;
+      const slot = Array.from(strip.children).indexOf(adjacent);
+      move(index + (side ? -delta : delta));
+      el("corners").querySelectorAll(".logo-strip")[side].children[slot].firstChild.focus();
+    };
+    handle.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      handle.setPointerCapture(e.pointerId);
+      const cards = [...strip.querySelectorAll(".logo-card")];
+      const origin = cards.indexOf(card);
+      const pitch = cards[1].offsetLeft - cards[0].offsetLeft;
+      let dragging = false, target = origin;
+      handle.onpointermove = event => {
+        const dx = event.clientX - e.clientX;
+        if (!dragging && Math.abs(dx) < 5) return;
+        dragging = true;
+        strip.classList.add("dragging");
+        card.classList.add("moving");
+        target = Math.max(0, Math.min(cards.length - 1, origin + Math.round(dx / pitch)));
+        cards.forEach((item, slot) => {
+          let shift = 0;
+          if (slot > origin && slot <= target) shift = -pitch;
+          if (slot < origin && slot >= target) shift = pitch;
+          if (slot === origin) shift = Math.max(-origin * pitch, Math.min(dx, (cards.length - 1 - origin) * pitch));
+          item.style.transform = "translateX(" + shift + "px)";
+        });
+      };
+      handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = event => {
+        handle.onpointermove = handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = null;
+        strip.classList.remove("dragging");
+        card.classList.remove("moving");
+        cards.forEach(item => item.style.removeProperty("transform"));
+        if (!dragging || event.type !== "pointerup") return;
+        handle.addEventListener("click", ev => ev.stopImmediatePropagation(), { once:true, capture:true });
+        if (target === origin) update();
+        else move(side ? cards.length - target - 1 : target);
+      };
+    };
+  }
+
   function update() {
     const root = el("corners");
     root.replaceChildren();
@@ -161,17 +213,9 @@
         replace.setAttribute("aria-label", replace.title);
         const tools = document.createElement("div");
         tools.className = "logo-tools";
-        for (const direction of [-1, 1]) {
-          const offset = side ? -direction : direction;
-          const j = i + offset;
-          if (!group[j]) continue;
-          tools.append(button(direction < 0 ? "←" : "→", direction < 0 ? "Move left" : "Move right", () => {
-            [group[i], group[j]] = [group[j], group[i]];
-            update();
-          }));
-        }
         tools.append(button("×", "Remove " + key.slice(5), () => { group.splice(i, 1); update(); }));
         card.append(replace, tools);
+        enableReorder(replace, card, strip, group, side, i);
         strip.append(card);
       });
       if (side) strip.replaceChildren(...Array.from(strip.children).reverse());
@@ -185,7 +229,16 @@
   }
 
   el("close-library").onclick = () => library.close();
-  el("dimensions").onchange = el("opacity").oninput = draw;
+  el("dimensions").onchange = draw;
+  const opacitySlider = el("opacity");
+  let sliding = false;
+  opacitySlider.onpointerdown = () => { sliding = true; };
+  window.addEventListener("pointerup", () => { sliding = false; });
+  window.addEventListener("pointercancel", () => { sliding = false; });
+  opacitySlider.oninput = () => {
+    if (sliding && Math.abs(opacitySlider.valueAsNumber - 60) <= 2) opacitySlider.value = 60;
+    draw();
+  };
   document.querySelectorAll("nav button").forEach(tab => {
     tab.onclick = () => {
       for (const b of document.querySelectorAll("nav button")) {
