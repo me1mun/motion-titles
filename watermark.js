@@ -46,8 +46,9 @@
     const ticket = ++revision;
     ready = false;
     save.disabled = true;
-    const portrait = el("dimensions").value === "portrait";
-    const w = portrait ? 1080 : Number(el("dimensions").value), h = portrait ? 1920 : 1080;
+    const size = el("dimensions").querySelector(":checked").value;
+    const portrait = size === "portrait";
+    const w = portrait ? 1080 : Number(size), h = portrait ? 1920 : 1080;
     const footer = portrait ? "vertical" : "horizontal";
     const opacity = Number(el("opacity").value);
     el("percent").value = opacity + "%";
@@ -55,7 +56,7 @@
     const count = groups[0].length + groups[1].length;
     const margin = portrait ? 66 : 62;
     const scale = Math.min(1, (w - margin * 2) / Math.max(1, count * 119 - 18));
-    el("layout-note").textContent = "Corps logo · " + footer + (scale < 1 ? " · Corners scaled to fit" : "");
+    el("layout-note").textContent = "Bottom · Corps logo (automatic)" + (scale < 1 ? " · Corners scaled to fit" : "");
     status.textContent = "Loading…";
     try {
       await loadLibrary();
@@ -109,7 +110,7 @@
   async function choose(side, index) {
     try { await loadLibrary(); } catch { status.textContent = "Logo library unavailable."; return; }
     const group = groups[side];
-    el("library-title").textContent = sides[side] + " · Choose logo";
+    el("library-title").textContent = sides[side] + (index === group.length ? " · Add logo" : " · Replace logo");
     const choices = el("choices");
     choices.replaceChildren();
     for (const key of Object.keys(window.markSources).filter(k => k.startsWith("logo_"))) {
@@ -131,15 +132,18 @@
       const head = document.createElement("div");
       head.className = "field-heading";
       head.textContent = sides[side];
-      const add = button("+ Add", "Add to " + sides[side], () => choose(side, group.length));
+      const add = button("+ Add logo", "Add to " + sides[side], () => choose(side, group.length));
       add.disabled = group.length >= 17;
       head.append(add);
       root.append(head);
       group.forEach((key, i) => {
         const row = document.createElement("div");
         row.className = "logo-row";
-        row.append(logoButton(key, () => choose(side, i)));
-        for (const offset of [-1, 1]) {
+        const replace = logoButton(key, () => choose(side, i));
+        replace.title = "Change " + key.slice(5);
+        replace.setAttribute("aria-label", replace.title);
+        row.append(replace);
+        for (const offset of group.length > 1 ? [-1, 1] : []) {
           const j = i + offset;
           const move = button(offset < 0 ? "↑" : "↓", offset < 0 ? "Move toward edge" : "Move inward", () => {
             [group[i], group[j]] = [group[j], group[i]];
@@ -155,9 +159,7 @@
     draw();
   }
 
-  el("swap").onclick = () => { groups.reverse(); update(); };
   el("close-library").onclick = () => library.close();
-  el("grid-bg").onchange = e => canvas.classList.toggle("checker", e.target.checked);
   el("dimensions").onchange = el("opacity").oninput = draw;
   document.querySelectorAll("nav button").forEach(tab => {
     tab.onclick = () => {

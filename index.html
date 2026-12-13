@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Motion Titles &amp; Watermarks</title>
-  <script src="watermark.js" defer></script>
-  <link rel="stylesheet" href="style.css">
+  <script src="watermark.js?v=3" defer></script>
+  <link rel="stylesheet" href="style.css?v=3">
   <script src="preview.js" defer></script>
   <script src="export.js" defer></script>
 </head>
@@ -98,29 +98,27 @@
       <section class="panel monitor">
         <div class="panel-header">
           <div class="monitor-heading"><h2>Preview</h2><span id="size-info"></span></div>
-          <label class="guides"><input type="checkbox" id="grid-bg"> Transparency grid</label>
+          <span class="format">PNG · Alpha</span>
         </div>
         <div class="stage"><canvas id="mark" aria-label="Watermark preview"></canvas></div>
       </section>
       <aside class="controls">
         <section class="panel settings">
-          <div class="field-heading"><h2>Corner logos</h2><button id="swap">⇄ Swap</button></div>
-          <p class="format">Ordered from each edge inward.</p>
+          <h2>Resolution</h2>
+          <div id="dimensions" role="radiogroup" aria-label="Resolution">
+            <label><input type="radio" name="size" value="1920" checked><i style="width:32px;height:18px"></i><span>16:9<small>1920 × 1080</small></span></label>
+            <label><input type="radio" name="size" value="1440"><i style="width:24px;height:18px"></i><span>4:3<small>1440 × 1080</small></span></label>
+            <label><input type="radio" name="size" value="1080"><i style="width:22px;height:22px"></i><span>1:1<small>1080 × 1080</small></span></label>
+            <label><input type="radio" name="size" value="portrait"><i style="width:18px;height:32px"></i><span>9:16<small>1080 × 1920</small></span></label>
+          </div>
+        </section>
+        <section class="panel settings">
+          <h2>Corner logos</h2>
           <div id="corners"></div>
           <p class="format" id="layout-note"></p>
         </section>
-        <section class="panel settings">
-          <h2>Export</h2>
-          <p class="format">Transparent PNG · White logos</p>
+        <section class="panel settings output-panel">
           <div class="fields">
-            <div class="field"><label for="dimensions">Canvas</label>
-              <select id="dimensions">
-                <option value="1920">1920 × 1080 · Landscape</option>
-                <option value="1440">1440 × 1080 · Standard</option>
-                <option value="1080">1080 × 1080 · Square</option>
-                <option value="portrait">1080 × 1920 · Portrait</option>
-              </select>
-            </div>
             <div class="field-heading"><label for="opacity">Opacity</label><output id="percent" for="opacity"></output></div>
             <input id="opacity" type="range" min="1" max="100" value="100">
             <button id="png" disabled>Export PNG</button>
