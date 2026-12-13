@@ -64,6 +64,7 @@
       const keys = [footer, ...groups.flat()];
       const tiles = await Promise.all(keys.map(mask));
       if (ticket !== revision) return;
+      canvas.style.setProperty("--ratio", w / h);
       canvas.width = w;
       canvas.height = h;
       ctx.imageSmoothingQuality = "high";
@@ -88,7 +89,16 @@
 
   function button(text, title, action) {
     const b = document.createElement("button");
-    b.textContent = text;
+    const icon = { "+": "plus", "←": "arrow-left", "→": "arrow-right", "×": "x" }[text];
+    if (icon) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "icon");
+      svg.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS(svg.namespaceURI, "use");
+      use.setAttribute("href", "#i-" + icon);
+      svg.append(use);
+      b.append(svg);
+    } else b.textContent = text;
     b.title = title;
     b.setAttribute("aria-label", title);
     b.onclick = action;

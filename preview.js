@@ -271,14 +271,16 @@ function showFrame(nextFrame) {
 function pause() {
   if (animationRequest !== null) cancelAnimationFrame(animationRequest);
   animationRequest = null;
-  playButton.textContent = "Play";
+  playButton.querySelector("span").textContent = "Play";
+  playButton.querySelector("use").setAttribute("href", "#i-play");
 }
 
 function play() {
   const startFrame = frame === LAST_FRAME ? 0 : frame;
   const startTime = performance.now();
   showFrame(startFrame);
-  playButton.textContent = "Pause";
+  playButton.querySelector("span").textContent = "Pause";
+  playButton.querySelector("use").setAttribute("href", "#i-pause");
 
   function tick(now) {
     const nextFrame = Math.min(LAST_FRAME, startFrame + Math.floor((now - startTime) * FPS / 1000));

@@ -4,38 +4,56 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Motion Titles &amp; Watermarks</title>
-  <script src="watermark.js?v=4" defer></script>
-  <link rel="stylesheet" href="style.css?v=4">
-  <script src="preview.js" defer></script>
+  <script src="watermark.js?v=5" defer></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="preview.js?v=5" defer></script>
   <script src="export.js" defer></script>
 </head>
 <body>
+  <!-- Lucide 0.468.0 · vendor/lucide-LICENSE.txt -->
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-type" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" /><line x1="9" x2="15" y1="20" y2="20" /><line x1="12" x2="12" y1="4" y2="20" /></symbol>
+<symbol id="i-stamp" viewBox="0 0 24 24"><path d="M5 22h14" /><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z" /><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.66 0-3 1-3 3s1 2 1 3.5V13" /></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol>
+<symbol id="i-blend" viewBox="0 0 24 24"><circle cx="9" cy="9" r="7" /><circle cx="15" cy="15" r="7" /></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1" /><rect x="6" y="4" width="4" height="16" rx="1" /></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M7 3v18" /><path d="M3 7.5h4" /><path d="M3 12h18" /><path d="M3 16.5h4" /><path d="M17 3v18" /><path d="M17 7.5h4" /><path d="M17 16.5h4" /></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol>
+</svg>
   <main class="workspace">
     <nav aria-label="Editor">
-      <button aria-controls="titles" aria-pressed="true">Motion title</button>
-      <button aria-controls="watermarks" aria-pressed="false">Watermark</button>
+      <button title="Motion title" aria-controls="titles" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-type"></use></svg><span>Motion title</span></button>
+      <button title="Watermark" aria-controls="watermarks" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-stamp"></use></svg><span>Watermark</span></button>
     </nav>
     <div class="editor" id="titles">
-      <section class="panel monitor" aria-labelledby="preview-title">
+      <section class="monitor" aria-labelledby="preview-title">
         <div class="panel-header">
           <div class="monitor-heading">
-            <h2 id="preview-title">Preview</h2>
+            <h2 id="preview-title"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>Preview</h2>
             <span>16:9 · 60 fps</span>
           </div>
           <label class="guides"><input type="checkbox" id="guides"> Guides</label>
         </div>
-        <canvas id="preview" width="1920" height="1080" role="img" aria-label="Animated title preview"></canvas>
+        <div class="stage"><canvas id="preview" width="1920" height="1080" role="img" aria-label="Animated title preview"></canvas></div>
         <div class="transport">
-          <button type="button" id="play" disabled>Play</button>
-          <button type="button" id="restart" disabled>Restart</button>
+          <button type="button" id="play" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg><span>Play</span></button>
+          <button type="button" id="restart" aria-label="Restart" title="Restart" disabled><svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg><span>Restart</span></button>
           <input type="range" id="timeline" aria-label="Frame" min="0" max="119" value="119" disabled>
           <output id="time" for="timeline" aria-live="off">119 / 119</output>
         </div>
       </section>
 
-      <aside class="controls">
-        <section class="panel settings" aria-labelledby="settings-title">
-          <h2 id="settings-title">Title text</h2>
+      <aside class="panel controls">
+        <section class="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title"><svg class="icon" aria-hidden="true"><use href="#i-type"></use></svg>Title text</h2>
           <div class="fields">
             <div class="field">
               <div class="field-heading">
@@ -57,8 +75,8 @@
           </div>
         </section>
 
-        <section class="panel settings" aria-labelledby="export-title">
-          <h2 id="export-title">Export</h2>
+        <section class="settings" aria-labelledby="export-title">
+          <h2 id="export-title"><svg class="icon" aria-hidden="true"><use href="#i-film"></use></svg>Export</h2>
           <p class="format">QuickTime · ProRes 4444 · Alpha channel</p>
           <form id="export-form">
             <div class="export-fields">
@@ -83,7 +101,7 @@
               </div>
             </div>
             <div class="export-actions">
-              <button id="export-button" type="submit" disabled>Export MOV</button>
+              <button id="export-button" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Export MOV</button>
               <button id="cancel-export" type="button" hidden>Cancel</button>
             </div>
             <div class="export-feedback">
@@ -95,16 +113,16 @@
       </aside>
     </div>
     <div class="editor" id="watermarks" hidden>
-      <section class="panel monitor">
+      <section class="monitor">
         <div class="panel-header">
-          <div class="monitor-heading"><h2>Preview</h2><span id="size-info"></span></div>
+          <div class="monitor-heading"><h2><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg>Preview</h2><span id="size-info"></span></div>
           <span class="format">PNG · Alpha</span>
         </div>
         <div class="stage"><canvas id="mark" aria-label="Watermark preview"></canvas></div>
       </section>
-      <aside class="controls">
-        <section class="panel settings">
-          <h2>Resolution</h2>
+      <aside class="panel controls">
+        <section class="settings">
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-scan"></use></svg>Resolution</h2>
           <div id="dimensions" role="radiogroup" aria-label="Resolution">
             <label><input type="radio" name="size" value="1920" checked><i style="width:32px;height:18px"></i><span>16:9<small>1920 × 1080</small></span></label>
             <label><input type="radio" name="size" value="1440"><i style="width:24px;height:18px"></i><span>4:3<small>1440 × 1080</small></span></label>
@@ -112,23 +130,23 @@
             <label><input type="radio" name="size" value="portrait"><i style="width:18px;height:32px"></i><span>9:16<small>1080 × 1920</small></span></label>
           </div>
         </section>
-        <section class="panel settings">
-          <h2>Corner logos</h2>
+        <section class="settings">
+          <h2><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>Corner logos</h2>
           <div id="corners"></div>
           <p class="format" id="layout-note"></p>
         </section>
-        <section class="panel settings output-panel">
+        <section class="settings output-panel">
           <div class="fields">
-            <div class="field-heading"><label for="opacity">Opacity</label><output id="percent" for="opacity"></output></div>
+            <div class="field-heading"><label for="opacity"><svg class="icon" aria-hidden="true"><use href="#i-blend"></use></svg>Opacity</label><output id="percent" for="opacity"></output></div>
             <input id="opacity" type="range" min="1" max="100" value="100">
-            <button id="png" disabled>Export PNG</button>
+            <button id="png" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Export PNG</button>
             <p id="mark-status" role="status" class="format"></p>
           </div>
         </section>
       </aside>
     </div>
     <dialog id="library" class="panel" aria-labelledby="library-title">
-      <div class="panel-header"><h2 id="library-title">Choose a logo</h2><button id="close-library" aria-label="Close">×</button></div>
+      <div class="panel-header"><h2 id="library-title">Choose a logo</h2><button id="close-library" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div>
       <div id="choices"></div>
     </dialog>
   </main>
