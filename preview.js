@@ -45,11 +45,12 @@ const maskCanvas = document.createElement("canvas");
 const maskCtx = maskCanvas.getContext("2d", { willReadFrequently: true });
 
 let layout;
+let fontWarning = "";
 let frame = lastFrame;
 let animationRequest = null;
 
 function fontStyle(family, size) {
-  return `${size}px "${family}"`;
+  return `${size}px "${family}", "UAF Ultra", sans-serif`;
 }
 
 function measure(text, family, size) {
@@ -132,7 +133,7 @@ function updateLayout() {
   const friendBaseline = title ? clearFriendBaseline(label, title) : FRIEND_BASELINE;
   layout = { label, title, left, right, captionWidth, friendBaseline };
 
-  fontChoice.textContent = title ? `UAF Sans ${title.label}` : "Enter a nickname";
+  fontChoice.textContent = fontWarning || (title ? `UAF Sans ${title.label}` : "Enter a nickname");
   drawFrame();
 }
 
@@ -321,15 +322,40 @@ for (const field of [leftCaption, rightCaption]) {
   });
 }
 
-const previewReady = Promise.all([...TITLE_FACES.map(face => face.family), LABEL_FACE, ...CAPTION_FACES].map(family =>
-  document.fonts.load(`100px "${family}"`)
-)).then(() => {
+async function startPreview() {
+  const families = [...TITLE_FACES.map(face => face.family), LABEL_FACE, ...CAPTION_FACES];
+  const loads = families.map(async family => {
+    const faces = await document.fonts.load('100px "' + family + '"', "ПОЗИВНИЙ");
+    if (!faces.length) throw new Error("Missing font: " + family);
+  });
+  const fonts = Promise.allSettled(loads);
+  let timer;
+  const results = await Promise.race([
+    fonts,
+    new Promise(resolve => { timer = setTimeout(() => resolve(null), 5000); }),
+  ]);
+  clearTimeout(timer);
+  if (!results) {
+    fontWarning = "Fallback font";
+    fonts.then(settled => {
+      if (settled.every(item => item.status === "fulfilled")) fontWarning = "";
+      updateLayout();
+    });
+  }
+  const missing = results ? families.filter((_, i) => results[i].status === "rejected") : [];
+  if (missing.length) {
+    fontWarning = "Fallback font";
+    fontChoice.title = "Unavailable: " + missing.join(", ");
+    console.warn(fontChoice.title);
+  }
   updateLayout();
   showFrame(lastFrame);
   for (const control of [playButton, restartButton, timeline]) control.disabled = false;
-});
+}
 
+const previewReady = startPreview();
 previewReady.catch(error => {
-  fontChoice.textContent = "Could not load UAF Sans. Check the fonts folder.";
+  fontChoice.textContent = "Preview unavailable";
+  document.getElementById("export-status").textContent = error.message;
   console.error(error);
 });

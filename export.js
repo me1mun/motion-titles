@@ -245,7 +245,13 @@ function encoderWorker() {
 
 function encodeMovie(bundle, input, fps, signal) {
   signal.throwIfAborted();
-  const wasm = Uint8Array.fromBase64(bundle.wasm);
+  let wasm;
+  if (Uint8Array.fromBase64) wasm = Uint8Array.fromBase64(bundle.wasm);
+  else {
+    const decoded = atob(bundle.wasm);
+    wasm = new Uint8Array(decoded.length);
+    for (let i = 0; i < decoded.length; i++) wasm[i] = decoded.charCodeAt(i);
+  }
   const url = URL.createObjectURL(new Blob([bundle.script, "\n(", encoderWorker.toString(), ")();"], {
     type: "text/javascript",
   }));
@@ -308,12 +314,12 @@ exportForm.addEventListener("submit", async event => {
   exportButton.disabled = true;
   exportStatus.textContent = "";
   try {
-    const file = await window.showSaveFilePicker({
+    const file = typeof window.showSaveFilePicker === "function" ? await window.showSaveFilePicker({
       suggestedName: name,
       id: "uaf-motion-title-mov",
       types: [{ description: "QuickTime MOV", accept: { "video/quicktime": [".mov"] } }],
       excludeAcceptAllOption: true,
-    });
+    }) : null;
 
     cancelExport.hidden = exportProgress.hidden = false;
     cancelExport.disabled = false;
@@ -328,8 +334,19 @@ exportForm.addEventListener("submit", async event => {
     signal.throwIfAborted();
     cancelExport.disabled = true;
     updateExportProgress(0.98, "Saving MOV…");
-    await writeMovie(file, movie);
-    updateExportProgress(1, "MOV saved.");
+    if (file) {
+      await writeMovie(file, movie);
+      updateExportProgress(1, "MOV saved.");
+    } else {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([movie], { type: "video/quicktime" }));
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      updateExportProgress(1, "Download started.");
+    }
   } catch (error) {
     controller.abort();
     exportStatus.textContent = error.name === "AbortError" ? "Export canceled." : error.message;
@@ -347,7 +364,5 @@ cancelExport.addEventListener("click", () => {
 });
 
 previewReady.then(() => {
-  if (typeof window.showSaveFilePicker === "function") exportButton.disabled = false;
-  else exportStatus.textContent = "Open this page in Chrome or Edge to export.";
-}).catch(() => {});
-
+  exportButton.disabled = false;
+}).catch(() => { /* startPreview displays the error. */ });
