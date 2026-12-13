@@ -71,56 +71,113 @@ async function prepareFrames(composition, width, fps, frames, signal) {
 // This function is evaluated inside the worker. The core is bundled as text
 // because local HTML files cannot fetch a neighboring WASM binary.
 function encoderWorker() {
-  function correctProResHeaders(movie, expectedFrames) {
+  // Only for our faststart MOV: one progressive 4444 track and a single mdat.
+  function packProRes(movie, count) {
     const view = new DataView(movie.buffer, movie.byteOffset, movie.byteLength);
-    let frameCount = 0;
-
-    for (let box = 0; box < view.byteLength;) {
-      const available = view.byteLength - box;
-      if (available < 8) throw new Error("Incomplete QuickTime box.");
-      const size = view.getUint32(box);
-      const headerSize = size === 1 ? 16 : 8;
-      if (available < headerSize) throw new Error("Incomplete QuickTime box header.");
-      const boxSize = size === 1 ? Number(view.getBigUint64(box + 8)) : size || available;
-      if (boxSize < headerSize || boxSize > available) throw new Error("Invalid QuickTime box size.");
-      const end = box + boxSize;
-
-      // This MOV has one video track. Its mdat payload contains consecutive
-      // ProRes samples, each starting with its own length and the icpf tag.
-      if (view.getUint32(box + 4) === 0x6d646174) {
-        for (let sample = box + headerSize; sample < end;) {
-          if (end - sample < 28 || view.getUint32(sample + 4) !== 0x69637066) {
-            throw new Error("Expected a ProRes frame in the MOV.");
-          }
-          const sampleSize = view.getUint32(sample);
-          const frameHeaderSize = view.getUint16(sample + 8);
-          const version = view.getUint16(sample + 10);
-          const chroma = movie[sample + 20] >> 6;
-          const alpha = movie[sample + 25] & 0x0f;
-          if (frameHeaderSize < 20 || sampleSize < frameHeaderSize + 8 || sampleSize > end - sample
-              || version > 1 || chroma !== 3 || alpha !== 2) {
-            throw new Error("Invalid ProRes 4444 frame header.");
-          }
-
-          if (version === 0) {
-            // FFmpeg 5.1 writes version 0 and sets a reserved bit. Apply the
-            // upstream RDD 36 header corrections without touching frame data.
-            view.setUint16(sample + 10, 1);
-            movie[sample + 25] = alpha;
-          }
-          frameCount++;
-          sample += sampleSize;
-        }
-      }
-      box = end;
+    const read = p => view.getUint32(p);
+    function check(ok) {
+      if (!ok) throw new Error("Unexpected ProRes MOV structure.");
     }
+    function find(start, end, name) {
+      for (let p = start; p + 8 <= end; p += read(p)) {
+        check(read(p) >= 8 && p + read(p) <= end);
+        if (String.fromCharCode(...movie.subarray(p + 4, p + 8)) === name) return p;
+      }
+      throw new Error("Missing MOV atom: " + name);
+    }
+    const mdat = find(0, movie.length, "mdat");
+    const parents = [];
+    let start = 0, end = mdat;
+    for (const name of ["moov", "trak", "mdia", "minf", "stbl"]) {
+      const p = find(start, end, name);
+      parents.push(p);
+      start = p + 8;
+      end = p + read(p);
+    }
+    const sizes = find(start, end, "stsz");
+    const chunks = find(start, end, "stsc");
+    const offsets = find(start, end, "stco");
+    const desc = find(start, end, "stsd");
+    const entry = desc + 16;
+    check(read(entry + 4) === 0x61703468 && read(sizes + 12) === 0 && read(sizes + 16) === count);
+    check(chunks + read(chunks) === sizes && sizes + read(sizes) === offsets);
+    check(mdat + read(mdat) === movie.length && entry + read(entry) === desc + read(desc));
 
-    if (frameCount !== expectedFrames) throw new Error("Unexpected number of ProRes frames.");
+    // Emit one chunk per frame. Keep the compressed pictures unchanged.
+    const lengths = new Uint32Array(count);
+    let src = mdat + 8, total = 0;
+    for (let i = 0; i < count; i++) {
+      const n = read(src);
+      check(n === read(sizes + 20 + 4 * i) && n >= 28 && src + n <= movie.length);
+      check(read(src + 4) === 0x69637066 && view.getUint16(src + 10) <= 1);
+      check(movie[src + 20] === 0xc0 && (movie[src + 25] & 15) === 2);
+      lengths[i] = Math.ceil((n + 50) / 16) * 16;
+      total += lengths[i];
+      src += n;
+    }
+    check(src === movie.length);
+    const extra = [];
+    const extensions = entry + 86;
+    for (let p = extensions; p < entry + read(entry); p += read(p)) {
+      check(read(p) >= 8 && p + read(p) <= entry + read(entry));
+      const type = read(p + 4);
+      if (type !== 0x636f6c72 && type !== 0x70617370) extra.push(...movie.subarray(p,p + read(p)));
+    }
+    // nclc Rec.709, square pixels.
+    extra.push(0,0,0,18, 99,111,108,114, 110,99,108,99, 0,1,0,1,0,1,
+               0,0,0,16, 112,97,115,112, 0,0,0,1, 0,0,0,1);
+    const delta = extensions + extra.length - (entry + read(entry));
+    const newChunks = chunks + delta;
+    const newSizes = newChunks + 28;
+    const newOffsets = newSizes + read(sizes);
+    const after = newOffsets + 16 + 4 * count;
+    const oldAfter = offsets + read(offsets);
+    const growth = after - oldAfter;
+    const free = mdat + growth;
+    const first = Math.ceil((free + 16) / 16) * 16;
+    check(first + total < 2 ** 32);
+    const out = new Uint8Array(first + total);
+    const dest = new DataView(out.buffer);
+    const put = (p, n) => dest.setUint32(p, n);
+    out.set(movie.subarray(0, extensions));
+    out.set(extra, extensions);
+    out.set(movie.subarray(entry + read(entry), chunks), extensions + extra.length);
+    for (const p of parents) put(p, read(p) + growth);
+    put(desc, read(desc) + delta);
+    put(entry, read(entry) + delta);
+    out.set(movie.subarray(chunks, chunks + 28), newChunks);
+    put(newChunks, 28);
+    put(newChunks + 12, 1);
+    put(newChunks + 16, 1);
+    put(newChunks + 20, 1);
+    put(newChunks + 24, 1);
+    out.set(movie.subarray(sizes, offsets + 16), newSizes);
+    put(newOffsets, 16 + count * 4);
+    put(newOffsets + 12, count);
+    out.set(movie.subarray(oldAfter, mdat), after);
+    put(free, first - 8 - free);
+    put(free + 4, 0x66726565);
+    put(first - 8, total + 8);
+    put(first - 4, 0x6d646174);
+    src = mdat + 8;
+    let target = first;
+    for (let i = 0; i < count; i++) {
+      const n = read(src);
+      put(newSizes + 20 + 4 * i, lengths[i]);
+      put(newOffsets + 16 + 4 * i, target);
+      out.set(movie.subarray(src, src + n), target);
+      put(target, lengths[i]);
+      dest.setUint16(target + 10, 1);
+      out.set([1, 1, 1, 2], target + 22);
+      src += n;
+      target += lengths[i];
+    }
+    return out;
   }
 
   self.onmessage = async ({ data }) => {
     try {
-      const { wasm, motion, still, fps, movingFrames, tailFrames } = data;
+      const { wasm, motion, still, fps, movingFrames, tailFrames, pngCodec } = data;
       const core = await createFFmpegCore({ wasmBinary: wasm });
       let log = "";
       const execute = (args, reportFrame) => {
@@ -136,15 +193,16 @@ function encoderWorker() {
       };
 
       const format = [
-        "-video_track_timescale", "60000", "-movie_timescale", "60000",
+        "-video_track_timescale", String(fps), "-movie_timescale", String(fps),
       ];
       const encode = (input, frames, output, reportFrame) => execute([
         "-hide_banner", "-loglevel", "error", "-progress", "pipe:1",
         "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", input,
+        ...(pngCodec ? ["-frames:v", String(frames), "-c:v", "copy", "-tag:v", "png "] : [
         "-filter_threads", "1", "-vf", "scale=out_color_matrix=bt709,format=yuva444p10le",
         "-frames:v", String(frames), "-c:v", "prores_ks", "-threads", "1",
         "-profile:v", "4444", "-tag:v", "ap4h", "-alpha_bits", "16",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]),
         ...format, "-movflags", "+faststart", output,
       ], reportFrame);
 
@@ -177,8 +235,8 @@ function encoderWorker() {
         ], false);
       }
 
-      const output = core.FS.readFile("result.mov");
-      correctProResHeaders(output, movingFrames + tailFrames);
+      const raw = core.FS.readFile("result.mov");
+      const output = pngCodec ? raw : packProRes(raw, movingFrames + tailFrames);
       self.postMessage({ output }, [output.buffer]);
     } catch (error) {
       self.postMessage({ error: error.message });
@@ -208,7 +266,7 @@ function encodeMovie(bundle, input, fps, signal) {
       } else if (data.output) finish(resolve, data.output);
       else if (data.assembling) updateExportProgress(0.94, "Assembling MOV…");
       else if (Number.isFinite(data.frame)) {
-        updateExportProgress(0.1 + 0.8 * Math.min(1, data.frame / input.movingFrames), "Encoding ProRes 4444…");
+        updateExportProgress(0.1 + 0.8 * Math.min(1, data.frame / input.movingFrames), input.pngCodec ? "Packing PNG frames…" : "Encoding ProRes 4444…");
       }
     };
     worker.onerror = event => finish(reject, new Error(event.message || "Could not start the encoder."));
@@ -243,8 +301,9 @@ exportForm.addEventListener("submit", async event => {
     return;
   }
 
+  const pngCodec = data.get("codec") === "png";
   const composition = layout;
-  const name = (nickname.value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "Title") + ".mov";
+  const name = (nickname.value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "Title") + (pngCodec ? "_PNG.mov" : ".mov");
   const controller = new AbortController();
   const { signal } = controller;
   activeExport = controller;
@@ -266,7 +325,8 @@ exportForm.addEventListener("submit", async event => {
       prepareFrames(composition, width, fps, frames, signal),
     ]);
     signal.throwIfAborted();
-    updateExportProgress(0.1, "Encoding ProRes 4444…");
+    input.pngCodec = pngCodec;
+    updateExportProgress(0.1, pngCodec ? "Packing PNG frames…" : "Encoding ProRes 4444…");
     const movie = await encodeMovie(bundle, input, fps, signal);
     signal.throwIfAborted();
     cancelExport.disabled = true;
