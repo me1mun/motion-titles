@@ -360,7 +360,7 @@ nav button[aria-pressed=true], nav button[aria-pressed=true]:hover:not(:disabled
   .transport { padding:3px 8px 3px 4px; }
 }
 @media (max-width:490px) {
-  .workspace { grid-template-columns:46px minmax(0,1fr); --gap:7px; --pad:10px; }
+  .workspace { --gap:8px; --pad:12px; }
   nav { padding:3px; border-radius:13px; }
   nav button { height:39px; border-radius:9px; }
   nav .icon { width:19px; height:19px; }
@@ -403,4 +403,52 @@ nav button[aria-pressed=true], nav button[aria-pressed=true]:hover:not(:disabled
 @media (max-width:490px) {
   .monitor-heading { gap:6px; }
   .monitor-heading > span { font-size:11px; }
+}
+
+/* Phone layout keeps the preview and tool switcher outside the scrolling inspector. */
+@media (max-width:810px) {
+  .workspace {
+    grid-template:minmax(0,1fr) auto / minmax(0,1fr);
+    padding-top:max(var(--gap),env(safe-area-inset-top));
+    padding-bottom:max(var(--gap),env(safe-area-inset-bottom));
+    padding-left:max(var(--gap),env(safe-area-inset-left));
+    padding-right:max(var(--gap),env(safe-area-inset-right));
+  }
+  .editor {
+    grid-area:1 / 1;
+    grid-template:minmax(0,44fr) minmax(0,56fr) / minmax(0,1fr);
+  }
+  nav {
+    grid-area:2 / 1;
+    flex-direction:row;
+    width:min(100%,420px);
+    justify-self:center;
+    padding:4px; gap:4px; border-radius:16px;
+  }
+  nav button { flex:1; height:44px; border-radius:12px; }
+  nav .icon { width:22px; height:22px; }
+  .monitor { grid-template-rows:28px minmax(0,1fr) 44px; gap:6px; }
+  #watermarks .monitor { grid-template-rows:28px minmax(0,1fr); }
+  .transport { width:min(100%,540px); }
+  .controls { min-width:0; scroll-padding-block:12px; }
+  .controls .settings { padding:var(--pad); }
+  .field input, .field textarea, #export-form input, #export-form select { font-size:16px; }
+  .field input, .field select { height:40px; }
+  .field label { font-size:13px; }
+  #dimensions label { min-height:54px; }
+  #opacity { height:28px; }
+  .opacity-track { height:28px; }
+  .logo-strip { max-width:390px; }
+  .logo-tools button { width:28px; min-height:28px; }
+  #choices { grid-template-columns:repeat(auto-fit,minmax(84px,1fr)); gap:6px; padding:10px; }
+  #choices .logo-choice { font-size:11px; }
+  #library { max-height:82dvh; }
+}
+@media (max-width:810px) and (max-height:560px) {
+  .workspace { --gap:5px; }
+  .editor { grid-template-rows:minmax(0,54fr) minmax(0,46fr); }
+  .monitor { grid-template-rows:22px minmax(0,1fr) 40px; gap:2px; }
+  #watermarks .monitor { grid-template-rows:22px minmax(0,1fr); }
+  nav { padding:2px; }
+  nav button { height:36px; }
 }
