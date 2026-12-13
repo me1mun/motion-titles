@@ -3,14 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Motion Titles</title>
+  <title>Motion Titles &amp; Watermarks</title>
+  <script src="watermark.js" defer></script>
   <link rel="stylesheet" href="style.css">
   <script src="preview.js" defer></script>
   <script src="export.js" defer></script>
 </head>
 <body>
   <main class="workspace">
-    <div class="editor">
+    <nav aria-label="Editor">
+      <button aria-controls="titles" aria-pressed="true">Motion title</button>
+      <button aria-controls="watermarks" aria-pressed="false">Watermark</button>
+    </nav>
+    <div class="editor" id="titles">
       <section class="panel monitor" aria-labelledby="preview-title">
         <div class="panel-header">
           <div class="monitor-heading">
@@ -89,7 +94,45 @@
         </section>
       </aside>
     </div>
+    <div class="editor" id="watermarks" hidden>
+      <section class="panel monitor">
+        <div class="panel-header">
+          <div class="monitor-heading"><h2>Preview</h2><span id="size-info"></span></div>
+          <label class="guides"><input type="checkbox" id="grid-bg"> Transparency grid</label>
+        </div>
+        <div class="stage"><canvas id="mark" aria-label="Watermark preview"></canvas></div>
+      </section>
+      <aside class="controls">
+        <section class="panel settings">
+          <div class="field-heading"><h2>Corner logos</h2><button id="swap">⇄ Swap</button></div>
+          <p class="format">Ordered from each edge inward.</p>
+          <div id="corners"></div>
+          <p class="format" id="layout-note"></p>
+        </section>
+        <section class="panel settings">
+          <h2>Export</h2>
+          <p class="format">Transparent PNG · White logos</p>
+          <div class="fields">
+            <div class="field"><label for="dimensions">Canvas</label>
+              <select id="dimensions">
+                <option value="1920">1920 × 1080 · Landscape</option>
+                <option value="1440">1440 × 1080 · Standard</option>
+                <option value="1080">1080 × 1080 · Square</option>
+                <option value="portrait">1080 × 1920 · Portrait</option>
+              </select>
+            </div>
+            <div class="field-heading"><label for="opacity">Opacity</label><output id="percent" for="opacity"></output></div>
+            <input id="opacity" type="range" min="1" max="100" value="100">
+            <button id="png" disabled>Export PNG</button>
+            <p id="mark-status" role="status" class="format"></p>
+          </div>
+        </section>
+      </aside>
+    </div>
+    <dialog id="library" class="panel" aria-labelledby="library-title">
+      <div class="panel-header"><h2 id="library-title">Choose a logo</h2><button id="close-library" aria-label="Close">×</button></div>
+      <div id="choices"></div>
+    </dialog>
   </main>
 </body>
 </html>
-

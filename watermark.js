@@ -1,0 +1,201 @@
+(() => {
+  const el = id => document.getElementById(id);
+  const canvas = el("mark"), ctx = canvas.getContext("2d");
+  const library = el("library"), save = el("png"), status = el("mark-status");
+  const sides = ["Top left", "Top right"];
+  const groups = [["logo_МПБ"], ["logo_60омбр"]];
+  const images = new Map();
+  let decodeQueue = Promise.resolve();
+  let loaded, revision = 0, saving = false, ready = false;
+
+  function loadLibrary() {
+    return loaded ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.onload = resolve;
+      script.onerror = () => { loaded = null; reject(new Error("Logo library unavailable")); };
+      script.src = "marks.js";
+      document.head.append(script);
+    });
+  }
+
+  // Keep small, white alpha masks in memory instead of full-size originals.
+  function mask(key) {
+    if (!images.has(key)) {
+      const task = decodeQueue.then(async () => {
+        const image = new Image();
+        image.src = window.markSources[key];
+        await image.decode();
+        const tile = document.createElement("canvas");
+        tile.width = key.startsWith("logo_") ? 202 : key === "vertical" ? 593 : 626;
+        tile.height = key.startsWith("logo_") ? 382 : key === "vertical" ? 155 : 206;
+        const c = tile.getContext("2d");
+        c.imageSmoothingQuality = "high";
+        c.drawImage(image, 0, 0, tile.width, tile.height);
+        c.globalCompositeOperation = "source-in";
+        c.fillStyle = "white";
+        c.fillRect(0, 0, tile.width, tile.height);
+        return tile;
+      });
+      images.set(key, task);
+      decodeQueue = task.catch(() => images.delete(key));
+    }
+    return images.get(key);
+  }
+
+  async function draw() {
+    const ticket = ++revision;
+    ready = false;
+    save.disabled = true;
+    const portrait = el("dimensions").value === "portrait";
+    const w = portrait ? 1080 : Number(el("dimensions").value), h = portrait ? 1920 : 1080;
+    const footer = portrait ? "vertical" : "horizontal";
+    const opacity = Number(el("opacity").value);
+    el("percent").value = opacity + "%";
+    el("size-info").textContent = w + " × " + h;
+    const count = groups[0].length + groups[1].length;
+    const margin = portrait ? 66 : 62;
+    const scale = Math.min(1, (w - margin * 2) / Math.max(1, count * 119 - 18));
+    el("layout-note").textContent = "Corps logo · " + footer + (scale < 1 ? " · Corners scaled to fit" : "");
+    status.textContent = "Loading…";
+    try {
+      await loadLibrary();
+      const keys = [footer, ...groups.flat()];
+      const tiles = await Promise.all(keys.map(mask));
+      if (ticket !== revision) return;
+      canvas.width = w;
+      canvas.height = h;
+      ctx.imageSmoothingQuality = "high";
+      ctx.globalAlpha = opacity / 100;
+      ctx.drawImage(tiles[0], portrait ? 249 : (w - 626) / 2 - 13, portrait ? 1462 : 816);
+      let index = 1;
+      groups.forEach((group, side) => group.forEach((_, i) => {
+        const inset = margin + Math.round(i * 119 * scale);
+        const width = Math.round(101 * scale);
+        ctx.drawImage(tiles[index++], side ? w - inset - width : inset, portrait ? 297 : 47, width, Math.round(191 * scale));
+      }));
+      ready = true;
+      save.disabled = saving;
+      status.textContent = "";
+    } catch {
+      if (ticket === revision) status.textContent = "Could not load logos. Reopen Watermark to retry.";
+    }
+  }
+
+  function button(text, title, action) {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.onclick = action;
+    return b;
+  }
+
+  function logoButton(key, action) {
+    const name = key.slice(5);
+    const b = button(name, name, action);
+    b.className = "logo-choice";
+    const icon = document.createElement("span");
+    b.prepend(icon);
+    loadLibrary().then(() => mask(key)).then(tile => {
+      const thumb = document.createElement("canvas");
+      thumb.width = 64;
+      thumb.height = 121;
+      thumb.getContext("2d").drawImage(tile, 0, 0, 64, 121);
+      icon.append(thumb);
+    }).catch(() => {});
+    return b;
+  }
+
+  async function choose(side, index) {
+    try { await loadLibrary(); } catch { status.textContent = "Logo library unavailable."; return; }
+    const group = groups[side];
+    el("library-title").textContent = sides[side] + " · Choose logo";
+    const choices = el("choices");
+    choices.replaceChildren();
+    for (const key of Object.keys(window.markSources).filter(k => k.startsWith("logo_"))) {
+      const b = logoButton(key, () => {
+        group[index] = key;
+        library.close();
+        update();
+      });
+      b.disabled = group.includes(key);
+      choices.append(b);
+    }
+    library.showModal();
+  }
+
+  function update() {
+    const root = el("corners");
+    root.replaceChildren();
+    groups.forEach((group, side) => {
+      const head = document.createElement("div");
+      head.className = "field-heading";
+      head.textContent = sides[side];
+      const add = button("+ Add", "Add to " + sides[side], () => choose(side, group.length));
+      add.disabled = group.length >= 17;
+      head.append(add);
+      root.append(head);
+      group.forEach((key, i) => {
+        const row = document.createElement("div");
+        row.className = "logo-row";
+        row.append(logoButton(key, () => choose(side, i)));
+        for (const offset of [-1, 1]) {
+          const j = i + offset;
+          const move = button(offset < 0 ? "↑" : "↓", offset < 0 ? "Move toward edge" : "Move inward", () => {
+            [group[i], group[j]] = [group[j], group[i]];
+            update();
+          });
+          move.disabled = !group[j];
+          row.append(move);
+        }
+        row.append(button("×", "Remove logo", () => { group.splice(i, 1); update(); }));
+        root.append(row);
+      });
+    });
+    draw();
+  }
+
+  el("swap").onclick = () => { groups.reverse(); update(); };
+  el("close-library").onclick = () => library.close();
+  el("grid-bg").onchange = e => canvas.classList.toggle("checker", e.target.checked);
+  el("dimensions").onchange = el("opacity").oninput = draw;
+  document.querySelectorAll("nav button").forEach(tab => {
+    tab.onclick = () => {
+      for (const b of document.querySelectorAll("nav button")) {
+        b.setAttribute("aria-pressed", String(b === tab));
+        el(b.getAttribute("aria-controls")).hidden = b !== tab;
+      }
+      if (!el("watermarks").hidden) update();
+    };
+  });
+
+  save.onclick = async () => {
+    saving = save.disabled = true;
+    const name = "Watermark-" + canvas.width + "x" + canvas.height + "-" + el("percent").value + ".png";
+    try {
+      const data = new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+      const handle = window.showSaveFilePicker && await window.showSaveFilePicker({
+        suggestedName: name, types: [{ description: "PNG", accept: { "image/png": [".png"] } }]
+      });
+      const blob = await data;
+      if (!blob) throw new Error();
+      if (handle) {
+        const stream = await handle.createWritable();
+        await stream.write(blob);
+        await stream.close();
+      } else {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      }
+      status.textContent = handle ? "PNG saved." : "Download started.";
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = "Could not save PNG. Try another location.";
+    } finally {
+      saving = false;
+      save.disabled = !ready;
+    }
+  };
+})();
