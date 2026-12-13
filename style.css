@@ -1,0 +1,275 @@
+@font-face {
+  font-family: "UAF Ultra";
+  src: url("fonts/UAFSans-Ultra.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Wide Ultra";
+  src: url("fonts/UAFSans-WideUltra.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Expanded Ultra";
+  src: url("fonts/UAFSans-ExpandedUltra.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Comp Ultra";
+  src: url("fonts/UAFSans-CompUltra.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Bold";
+  src: url("fonts/UAFSans-Bold.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Cond Bold";
+  src: url("fonts/UAFSans-CondBold.otf") format("opentype");
+}
+
+@font-face {
+  font-family: "UAF Comp Bold";
+  src: url("fonts/UAFSans-CompBold.otf") format("opentype");
+}
+
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #eef1f5;
+  background: #101216;
+  --surface: #191c22;
+  --control: #242830;
+  --control-hover: #2d333d;
+  --subtle: #13161b;
+  --line: #303640;
+  --muted: #a7afbd;
+  --accent: #adc8ff;
+  --accent-hover: #c5d8ff;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+[hidden] { display: none !important; }
+
+.workspace {
+  --page-padding: clamp(14px, 3vh, 32px);
+  width: min(100%, 1640px);
+  margin: 0 auto;
+  padding: var(--page-padding) clamp(14px, 3vw, 38px);
+}
+
+h2, p { margin: 0; }
+
+h2 {
+  font-size: 1.0625rem;
+  font-weight: 690;
+  letter-spacing: -0.02em;
+}
+
+.editor {
+  --sidebar-width: clamp(294px, 26vw, 340px);
+  --gap: clamp(12px, 1.6vw, 20px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--sidebar-width);
+  align-items: start;
+  gap: var(--gap);
+  margin-inline: auto;
+}
+
+.controls {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px #0002;
+}
+
+.monitor {
+  overflow: hidden;
+}
+
+.panel-header, .monitor-heading, .field-heading, .guides, .export-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-header, .field-heading { justify-content: space-between; }
+
+.panel-header {
+  min-height: 46px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.monitor-heading > span, #time {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.guides {
+  gap: 7px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+input[type="checkbox"], input[type="range"], progress { accent-color: var(--accent); }
+.guides input { margin: 0; width: 15px; height: 15px; }
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #000;
+}
+
+.transport {
+  display: grid;
+  grid-template-columns: auto auto minmax(32px, 1fr) auto;
+  align-items: center;
+  padding: 9px 14px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+
+button, input, textarea, select { font: inherit; }
+
+button {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--control);
+  font-size: 0.875rem;
+  font-weight: 620;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: var(--control-hover); }
+button:disabled { opacity: 0.56; cursor: default; }
+
+#play {
+  min-width: 62px;
+  color: #e8eeff;
+  background: #313d55;
+  border-color: #3e4b64;
+}
+
+#play:hover:not(:disabled) { background: #3c4a66; }
+#timeline { width: 100%; min-width: 0; margin: 0; cursor: pointer; }
+
+.settings { padding: 15px 16px; }
+.fields, #export-form { display: grid; gap: 11px; margin-top: 12px; }
+.field { display: grid; min-width: 0; gap: 5px; }
+
+.field label {
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 620;
+}
+
+.field input, .field textarea, .field select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--subtle);
+  color: inherit;
+  line-height: 1.25;
+}
+
+.field input, .field select { height: 36px; }
+.field textarea { height: 56px; resize: none; }
+.field :is(input, textarea, select):focus { background: #1c2028; }
+
+.field select {
+  appearance: none;
+  padding-right: 25px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#font-choice, #caption-hint, .format, #export-status {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+#font-choice { text-align: right; }
+.format { margin-top: 4px; }
+.export-fields { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 8px; }
+
+#export-button {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+  min-height: 38px;
+  color: #131b2b;
+  background: var(--accent);
+}
+
+#export-button:hover:not(:disabled) { background: var(--accent-hover); }
+
+.export-feedback {
+  display: grid;
+  gap: 6px;
+}
+
+.export-feedback:has(#export-status:empty):not(:has(progress:not([hidden]))) { display: none; }
+#export-status:empty { display: none; }
+
+#export-progress {
+  width: 100%;
+  height: 4px;
+}
+
+@media (min-width: 861px) and (min-height: 600px) {
+  .editor {
+    max-width: calc((100dvh - 2 * var(--page-padding) - 104px) * 16 / 9 + var(--sidebar-width) + var(--gap) + 2px);
+  }
+}
+
+@media (min-width: 861px) and (max-height: 670px) {
+  .settings { padding-block: 11px; }
+  .fields, #export-form { gap: 7px; margin-top: 8px; }
+  .field textarea { height: 52px; }
+  .field input, .field select { height: 32px; min-height: 32px; }
+}
+
+@media (max-width: 860px) {
+  .editor { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 500px) {
+  .controls { gap: 12px; }
+  .transport { grid-template-columns: auto 1fr auto; }
+  #timeline { grid-area: 2 / 1 / 3 / -1; }
+  #time { justify-self: end; }
+  .monitor-heading > span { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color 140ms ease; }
+}

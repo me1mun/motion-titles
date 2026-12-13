@@ -1,0 +1,330 @@
+"use strict";
+
+const canvas = document.querySelector("#preview");
+const ctx = canvas.getContext("2d");
+const nickname = document.querySelector("#nickname");
+const leftCaption = document.querySelector("#left");
+const rightCaption = document.querySelector("#right");
+const fontChoice = document.querySelector("#font-choice");
+const guides = document.querySelector("#guides");
+const timeline = document.querySelector("#timeline");
+const time = document.querySelector("#time");
+const playButton = document.querySelector("#play");
+const restartButton = document.querySelector("#restart");
+
+const FPS = 60;
+const LAST_FRAME = Number(timeline.max);
+const CENTER = canvas.width / 2;
+const TARGET_TITLE_WIDTH = canvas.width / 3;
+const MAX_TITLE_WIDTH = canvas.width * 0.8;
+const MIN_CAPTION_WIDTH = canvas.width / 3;
+const TITLE_CAP_HEIGHT = 130;
+const FRIEND_WIDTH = 170;
+const FRIEND_BASELINE = 748;
+const TITLE_BASELINE = 894;
+const CAPTION_GAP = 40;
+const ORANGE = "#fa951e";
+const LABEL_FACE = "UAF Comp Ultra";
+const TITLE_FACES = [
+  { family: "UAF Ultra", label: "Ultra" },
+  { family: "UAF Wide Ultra", label: "Wide Ultra" },
+  { family: "UAF Expanded Ultra", label: "Expanded Ultra" },
+];
+const CAPTION_FACES = ["UAF Bold", "UAF Cond Bold", "UAF Comp Bold"];
+
+const FRIEND_MOTION = { start: 0, duration: 24, travel: 174 };
+const NAME_MOTION = { start: 12, duration: 24, travel: 174 };
+const CAPTION_MOTION = { start: 30, duration: 32 };
+const HOLD_FRAME = CAPTION_MOTION.start + CAPTION_MOTION.duration;
+
+const maskCanvas = document.createElement("canvas");
+const maskCtx = maskCanvas.getContext("2d", { willReadFrequently: true });
+
+let layout;
+let frame = LAST_FRAME;
+let animationRequest = null;
+
+function fontStyle(family, size) {
+  return `${size}px "${family}"`;
+}
+
+function measure(text, family, size) {
+  ctx.font = fontStyle(family, size);
+  const ink = ctx.measureText(text);
+  return {
+    text,
+    family,
+    size,
+    left: ink.actualBoundingBoxLeft,
+    width: ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight,
+    ascent: ink.actualBoundingBoxAscent,
+    descent: ink.actualBoundingBoxDescent,
+  };
+}
+
+function fontSize(family, capHeight) {
+  ctx.font = fontStyle(family, 100);
+  return capHeight * 100 / ctx.measureText("Н").actualBoundingBoxAscent;
+}
+
+function captionLines(value) {
+  const [first = "", ...rest] = value.trim().split(/\r?\n/);
+  return [first.trim(), rest.map(line => line.trim()).filter(Boolean).join(" ")].filter(Boolean);
+}
+
+function captionBlock(lines, family, size) {
+  const metrics = lines.map(line => measure(line.toLocaleUpperCase("uk"), family, size));
+  const width = Math.max(0, ...metrics.map(line => line.width));
+  return { metrics, width, scale: 1 };
+}
+
+function captionVariants(leftLines, rightLines) {
+  return CAPTION_FACES.map(family => {
+    const size = fontSize(family, 23);
+    const left = captionBlock(leftLines, family, size);
+    const right = captionBlock(rightLines, family, size);
+    const gap = left.width && right.width ? CAPTION_GAP : 0;
+    return { left, right, width: left.width + right.width + gap, gap };
+  });
+}
+
+function pickNickname(text, targetWidth) {
+  const fits = TITLE_FACES.map(({ family, label }) => ({
+    ...measure(text, family, fontSize(family, TITLE_CAP_HEIGHT)),
+    label,
+    scale: 1,
+  }));
+  const chosen = fits.find(candidate => candidate.width >= targetWidth) ?? fits.at(-1);
+  if (chosen.width > MAX_TITLE_WIDTH) {
+    const size = chosen.size * MAX_TITLE_WIDTH / chosen.width;
+    const fitted = { ...chosen, ...measure(text, chosen.family, size) };
+    fitted.scale = MAX_TITLE_WIDTH / fitted.width;
+    return fitted;
+  }
+  return chosen;
+}
+
+function updateLayout() {
+  const text = nickname.value.trim().toLocaleUpperCase("uk");
+  const label = measure("ДРУГ", LABEL_FACE, fontSize(LABEL_FACE, 74));
+  label.scale = FRIEND_WIDTH / label.width;
+  const variants = captionVariants(captionLines(leftCaption.value), captionLines(rightCaption.value));
+  const narrowest = variants.at(-1);
+  let title = text ? pickNickname(text, TARGET_TITLE_WIDTH) : null;
+  let captionWidth = title ? Math.max(MIN_CAPTION_WIDTH, roundedTitleWidth(title)) : MAX_TITLE_WIDTH;
+  if (title && narrowest.width > captionWidth) {
+    const minWidth = Math.min(MAX_TITLE_WIDTH, Math.ceil(narrowest.width / 2) * 2);
+    title = pickNickname(text, minWidth);
+    captionWidth = Math.max(minWidth, roundedTitleWidth(title));
+  }
+  const captions = variants.find(variant => variant.width <= captionWidth) ?? narrowest;
+  const scale = captions.width > captionWidth
+    ? (captionWidth - captions.gap) / (captions.width - captions.gap)
+    : 1;
+  const { left, right } = captions;
+  left.scale = right.scale = scale;
+  left.width *= scale;
+  right.width *= scale;
+  const friendBaseline = title ? clearFriendBaseline(label, title) : FRIEND_BASELINE;
+  layout = { label, title, left, right, captionWidth, friendBaseline };
+
+  fontChoice.textContent = title ? `UAF Sans ${title.label}` : "Enter a nickname";
+  drawFrame();
+}
+
+function drawLine(line, left, baseline, scale = 1, target = ctx) {
+  target.save();
+  target.translate(left, baseline);
+  target.scale(scale, 1);
+  target.font = fontStyle(line.family, line.size);
+  target.fillText(line.text, line.left, 0);
+  target.restore();
+}
+
+function centeredLeft(line) {
+  return CENTER - line.width * line.scale / 2;
+}
+
+function inkMask(line, baseline, left, top) {
+  const { width, height } = maskCanvas;
+  maskCtx.clearRect(0, 0, width, height);
+  drawLine(line, centeredLeft(line) - left, baseline - top, line.scale, maskCtx);
+  return maskCtx.getImageData(0, 0, width, height).data;
+}
+
+function inkOverlaps(labelInk, titleInk, offset) {
+  for (let alpha = offset + 3; alpha < labelInk.length; alpha += 4) {
+    if (labelInk[alpha] && titleInk[alpha - offset]) return true;
+  }
+  return false;
+}
+
+function clearFriendBaseline(label, title) {
+  const titleTop = TITLE_BASELINE - title.ascent;
+  const labelBottom = FRIEND_BASELINE + label.descent;
+  if (titleTop >= labelBottom) return FRIEND_BASELINE;
+
+  // Compare rendered glyphs only in the area the label can occupy.
+  const left = Math.floor(centeredLeft(label)) - 1;
+  const top = Math.floor(Math.min(titleTop, FRIEND_BASELINE - label.ascent)) - 1;
+  maskCanvas.width = FRIEND_WIDTH + 2;
+  maskCanvas.height = Math.ceil(labelBottom) - top + 1;
+  const labelInk = inkMask(label, FRIEND_BASELINE, left, top);
+  const titleInk = inkMask(title, TITLE_BASELINE, left, top);
+  const stride = maskCanvas.width * 4;
+  let lift = 0;
+  while (inkOverlaps(labelInk, titleInk, lift * stride)) lift++;
+  return FRIEND_BASELINE - lift;
+}
+
+function progress(motion, position) {
+  return Math.min(1, Math.max(0, (position - motion.start) / motion.duration));
+}
+
+function drawCenter(target, line, baseline, motion, position) {
+  const elapsed = progress(motion, position);
+  if (elapsed === 0) return;
+  target.save();
+  target.globalAlpha = 1 - (1 - elapsed) ** 2;
+  drawLine(line, centeredLeft(line), baseline + motion.travel * (1 - elapsed) ** 3.6, line.scale, target);
+  target.restore();
+}
+
+function drawCaptions(target, composition, position) {
+  const elapsed = progress(CAPTION_MOTION, position);
+  if (elapsed === 0) return;
+  const remaining = (1 - elapsed) ** 3.6;
+  const { left, right } = composition;
+  const [leftEdge, rightEdge] = captionEdges(composition);
+
+  target.save();
+  target.beginPath();
+  target.rect(leftEdge, 0, rightEdge - leftEdge, canvas.height);
+  target.clip();
+  left.metrics.forEach((line, row) => {
+    drawLine(line, leftEdge - left.width * remaining, 969 + row * 36, left.scale, target);
+  });
+  right.metrics.forEach((line, row) => {
+    drawLine(line, rightEdge - line.width * right.scale + right.width * remaining, 969 + row * 36, right.scale, target);
+  });
+  target.restore();
+}
+
+function roundedTitleWidth(title) {
+  return 2 * Math.floor(title.width * title.scale / 2);
+}
+
+function captionEdges(composition = layout) {
+  const halfWidth = composition.captionWidth / 2;
+  return [CENTER - halfWidth, CENTER + halfWidth];
+}
+
+function drawTitle(target, composition, position) {
+  const { label, title, friendBaseline } = composition;
+  target.fillStyle = ORANGE;
+  if (title) {
+    drawCaptions(target, composition, position);
+    drawCenter(target, title, TITLE_BASELINE, NAME_MOTION, position);
+  }
+  drawCenter(target, label, friendBaseline, FRIEND_MOTION, position);
+}
+
+function drawGuides() {
+  ctx.save();
+  ctx.strokeStyle = "#ffffff66";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(CENTER - 26, 540);
+  ctx.lineTo(CENTER + 26, 540);
+  ctx.moveTo(CENTER, 514);
+  ctx.lineTo(CENTER, 566);
+  ctx.stroke();
+  if (layout.title) {
+    ctx.strokeStyle = "#ff981f9c";
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    for (const x of captionEdges()) {
+      ctx.moveTo(x, 735);
+      ctx.lineTo(x, 1030);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawFrame() {
+  if (!layout) return;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  drawTitle(ctx, layout, frame);
+  if (guides.checked) drawGuides();
+}
+
+function showFrame(nextFrame) {
+  frame = nextFrame;
+  timeline.value = frame;
+  time.value = `${String(frame).padStart(3, "0")} / ${LAST_FRAME}`;
+  timeline.setAttribute("aria-valuetext", `Frame ${frame} of ${LAST_FRAME}`);
+  drawFrame();
+}
+
+function pause() {
+  if (animationRequest !== null) cancelAnimationFrame(animationRequest);
+  animationRequest = null;
+  playButton.textContent = "Play";
+}
+
+function play() {
+  const startFrame = frame === LAST_FRAME ? 0 : frame;
+  const startTime = performance.now();
+  showFrame(startFrame);
+  playButton.textContent = "Pause";
+
+  function tick(now) {
+    const nextFrame = Math.min(LAST_FRAME, startFrame + Math.floor((now - startTime) * FPS / 1000));
+    if (nextFrame !== frame) showFrame(nextFrame);
+    if (frame === LAST_FRAME) pause();
+    else animationRequest = requestAnimationFrame(tick);
+  }
+  animationRequest = requestAnimationFrame(tick);
+}
+
+playButton.addEventListener("click", () => {
+  if (animationRequest === null) play();
+  else pause();
+});
+restartButton.addEventListener("click", () => {
+  pause();
+  showFrame(0);
+  play();
+});
+timeline.addEventListener("input", () => {
+  pause();
+  showFrame(Number(timeline.value));
+});
+guides.addEventListener("change", drawFrame);
+
+for (const field of [nickname, leftCaption, rightCaption]) {
+  field.addEventListener("input", () => {
+    if (layout) updateLayout();
+  });
+}
+
+for (const field of [leftCaption, rightCaption]) {
+  field.addEventListener("blur", () => {
+    field.value = captionLines(field.value).join("\n");
+  });
+}
+
+const previewReady = Promise.all([...TITLE_FACES.map(face => face.family), LABEL_FACE, ...CAPTION_FACES].map(family =>
+  document.fonts.load(`100px "${family}"`)
+)).then(() => {
+  updateLayout();
+  showFrame(LAST_FRAME);
+  for (const control of [playButton, restartButton, timeline]) control.disabled = false;
+});
+
+previewReady.catch(error => {
+  fontChoice.textContent = "Could not load UAF Sans. Check the fonts folder.";
+  console.error(error);
+});

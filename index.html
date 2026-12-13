@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Motion Titles</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="preview.js" defer></script>
+  <script src="export.js" defer></script>
+</head>
+<body>
+  <main class="workspace">
+    <div class="editor">
+      <section class="panel monitor" aria-labelledby="preview-title">
+        <div class="panel-header">
+          <div class="monitor-heading">
+            <h2 id="preview-title">Preview</h2>
+            <span>16:9 · 60 fps</span>
+          </div>
+          <label class="guides"><input type="checkbox" id="guides"> Guides</label>
+        </div>
+        <canvas id="preview" width="1920" height="1080" role="img" aria-label="Animated title preview"></canvas>
+        <div class="transport">
+          <button type="button" id="play" disabled>Play</button>
+          <button type="button" id="restart" disabled>Restart</button>
+          <input type="range" id="timeline" aria-label="Frame" min="0" max="119" value="119" disabled>
+          <output id="time" for="timeline" aria-live="off">119 / 119</output>
+        </div>
+      </section>
+
+      <aside class="controls">
+        <section class="panel settings" aria-labelledby="settings-title">
+          <h2 id="settings-title">Title text</h2>
+          <div class="fields">
+            <div class="field">
+              <div class="field-heading">
+                <label for="nickname">Nickname</label>
+                <output id="font-choice" for="nickname" aria-live="polite">Loading…</output>
+              </div>
+              <input id="nickname" type="text" value="ОБРІЙ" autocomplete="off" spellcheck="false" maxlength="80">
+            </div>
+            <div class="field">
+              <label for="left">Left caption</label>
+              <textarea id="left" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">ДИЗАЙНЕР
+АНІМАЦІЇ</textarea>
+            </div>
+            <div class="field">
+              <label for="right">Right caption</label>
+              <textarea id="right" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">СТУДІЯ
+КИЇВ</textarea>
+            </div>
+            <p id="caption-hint">Press Enter to add a second line.</p>
+          </div>
+        </section>
+
+        <section class="panel settings" aria-labelledby="export-title">
+          <h2 id="export-title">Export</h2>
+          <p class="format">QuickTime · ProRes 4444 · Alpha channel</p>
+          <form id="export-form">
+            <div class="export-fields">
+              <div class="field">
+                <label for="export-width">Resolution</label>
+                <select id="export-width" name="width">
+                  <option value="1920" selected>1080p</option>
+                  <option value="3840">4K UHD</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="export-fps">Frame rate</label>
+                <select id="export-fps" name="fps">
+                  <option>24</option>
+                  <option selected>30</option>
+                  <option>60</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="export-duration">Duration (s)</label>
+                <input id="export-duration" name="duration" type="number" min="0.01" step="any" value="5" required>
+              </div>
+            </div>
+            <div class="export-actions">
+              <button id="export-button" type="submit" disabled>Export MOV</button>
+              <button id="cancel-export" type="button" hidden>Cancel</button>
+            </div>
+            <div class="export-feedback">
+              <p id="export-status" role="status"></p>
+              <progress id="export-progress" aria-label="Export progress" max="1" value="0" hidden></progress>
+            </div>
+          </form>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
+
