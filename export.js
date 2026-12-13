@@ -177,7 +177,7 @@ function encoderWorker() {
 
   self.onmessage = async ({ data }) => {
     try {
-      const { wasm, motion, still, fps, movingFrames, tailFrames, pngCodec } = data;
+      const { wasm, motion, still, fps, movingFrames, tailFrames } = data;
       const core = await createFFmpegCore({ wasmBinary: wasm });
       let log = "";
       const execute = (args, reportFrame) => {
@@ -198,11 +198,10 @@ function encoderWorker() {
       const encode = (input, frames, output, reportFrame) => execute([
         "-hide_banner", "-loglevel", "error", "-progress", "pipe:1",
         "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", input,
-        ...(pngCodec ? ["-frames:v", String(frames), "-c:v", "copy", "-tag:v", "png "] : [
         "-filter_threads", "1", "-vf", "scale=out_color_matrix=bt709,format=yuva444p10le",
         "-frames:v", String(frames), "-c:v", "prores_ks", "-threads", "1",
         "-profile:v", "4444", "-tag:v", "ap4h", "-alpha_bits", "16",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]),
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
         ...format, "-movflags", "+faststart", output,
       ], reportFrame);
 
@@ -236,7 +235,7 @@ function encoderWorker() {
       }
 
       const raw = core.FS.readFile("result.mov");
-      const output = pngCodec ? raw : packProRes(raw, movingFrames + tailFrames);
+      const output = packProRes(raw, movingFrames + tailFrames);
       self.postMessage({ output }, [output.buffer]);
     } catch (error) {
       self.postMessage({ error: error.message });
@@ -266,7 +265,7 @@ function encodeMovie(bundle, input, fps, signal) {
       } else if (data.output) finish(resolve, data.output);
       else if (data.assembling) updateExportProgress(0.94, "Assembling MOV…");
       else if (Number.isFinite(data.frame)) {
-        updateExportProgress(0.1 + 0.8 * Math.min(1, data.frame / input.movingFrames), input.pngCodec ? "Packing PNG frames…" : "Encoding ProRes 4444…");
+        updateExportProgress(0.1 + 0.8 * Math.min(1, data.frame / input.movingFrames), "Encoding ProRes 4444…");
       }
     };
     worker.onerror = event => finish(reject, new Error(event.message || "Could not start the encoder."));
@@ -301,9 +300,8 @@ exportForm.addEventListener("submit", async event => {
     return;
   }
 
-  const pngCodec = data.get("codec") === "png";
   const composition = layout;
-  const name = (nickname.value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "Title") + (pngCodec ? "_PNG.mov" : ".mov");
+  const name = (nickname.value.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "Title") + ".mov";
   const controller = new AbortController();
   const { signal } = controller;
   activeExport = controller;
@@ -325,8 +323,7 @@ exportForm.addEventListener("submit", async event => {
       prepareFrames(composition, width, fps, frames, signal),
     ]);
     signal.throwIfAborted();
-    input.pngCodec = pngCodec;
-    updateExportProgress(0.1, pngCodec ? "Packing PNG frames…" : "Encoding ProRes 4444…");
+    updateExportProgress(0.1, "Encoding ProRes 4444…");
     const movie = await encodeMovie(bundle, input, fps, signal);
     signal.throwIfAborted();
     cancelExport.disabled = true;
