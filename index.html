@@ -37,17 +37,16 @@
                 <label for="nickname">Nickname</label>
                 <output id="font-choice" for="nickname" aria-live="polite">Loading…</output>
               </div>
-              <input id="nickname" type="text" value="ОБРІЙ" autocomplete="off" spellcheck="false" maxlength="80">
+              <input id="nickname" type="text" value="ПОЗИВНИЙ" autocomplete="off" spellcheck="false" maxlength="80">
             </div>
             <div class="field">
               <label for="left">Left caption</label>
-              <textarea id="left" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">ДИЗАЙНЕР
-АНІМАЦІЇ</textarea>
+              <textarea id="left" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">ПОСАДА</textarea>
             </div>
             <div class="field">
               <label for="right">Right caption</label>
-              <textarea id="right" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">СТУДІЯ
-КИЇВ</textarea>
+              <textarea id="right" rows="2" maxlength="180" spellcheck="false" aria-describedby="caption-hint">60 ОМБР
+ПІДРОЗДІЛ</textarea>
             </div>
             <p id="caption-hint">Press Enter to add a second line.</p>
           </div>
@@ -68,9 +67,9 @@
               <div class="field">
                 <label for="export-fps">Frame rate</label>
                 <select id="export-fps" name="fps">
-                  <option>24</option>
-                  <option selected>30</option>
-                  <option>60</option>
+                  <option value="24">24 fps</option>
+                  <option value="30" selected>30 fps</option>
+                  <option value="60">60 fps</option>
                 </select>
               </div>
               <div class="field">
