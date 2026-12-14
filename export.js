@@ -99,7 +99,14 @@ function encoderWorker() {
     const offsets = find(start, end, "stco");
     const desc = find(start, end, "stsd");
     const entry = desc + 16;
-    check(read(entry + 4) === 0x61703468 && read(sizes + 12) === 0 && read(sizes + 16) === count);
+    const [moov, trak, mdia, minf] = parents;
+    const child = (box, name) => find(box + 8, box + read(box), name);
+    const vmhd = child(minf, "vmhd");
+    const tkhd = child(trak, "tkhd");
+    const fixedSize = read(sizes + 12);
+    check(read(entry + 4) === 0x61703468 && read(sizes + 16) === count);
+    check(read(sizes) === 20 + (fixedSize ? 0 : 4 * count));
+    check(read(vmhd) === 20 && read(entry) >= 86);
     check(chunks + read(chunks) === sizes && sizes + read(sizes) === offsets);
     check(mdat + read(mdat) === movie.length && entry + read(entry) === desc + read(desc));
 
@@ -108,7 +115,7 @@ function encoderWorker() {
     let src = mdat + 8, total = 0;
     for (let i = 0; i < count; i++) {
       const n = read(src);
-      check(n === read(sizes + 20 + 4 * i) && n >= 28 && src + n <= movie.length);
+      check(n === (fixedSize || read(sizes + 20 + 4 * i)) && n >= 28 && src + n <= movie.length);
       check(read(src + 4) === 0x69637066 && view.getUint16(src + 10) <= 1);
       check(movie[src + 20] === 0xc0 && (movie[src + 25] & 15) === 2);
       lengths[i] = Math.ceil((n + 50) / 16) * 16;
@@ -121,25 +128,47 @@ function encoderWorker() {
     for (let p = extensions; p < entry + read(entry); p += read(p)) {
       check(read(p) >= 8 && p + read(p) <= entry + read(entry));
       const type = read(p + 4);
-      if (type !== 0x636f6c72 && type !== 0x70617370) extra.push(...movie.subarray(p,p + read(p)));
+      if (![0x636f6c72, 0x6669656c, 0x70617370].includes(type)) extra.push(...movie.subarray(p,p + read(p)));
     }
-    // nclc Rec.709, square pixels.
-    extra.push(0,0,0,18, 99,111,108,114, 110,99,108,99, 0,1,0,1,0,1,
-               0,0,0,16, 112,97,115,112, 0,0,0,1, 0,0,0,1);
+    // Media Encoder writes colr, fiel and pasp in that order.
+    const width = view.getUint16(entry + 32);
+    const spacing = [0, 0, width >> 8, width & 255];
+    extra.unshift(0,0,0,18, 99,111,108,114, 110,99,108,99, 0,1,0,1,0,1,
+                  0,0,0,10, 102,105,101,108, 1,0,
+                  0,0,0,16, 112,97,115,112, ...spacing, ...spacing);
     const delta = extensions + extra.length - (entry + read(entry));
     const newChunks = chunks + delta;
     const newSizes = newChunks + 28;
-    const newOffsets = newSizes + read(sizes);
+    const newOffsets = newSizes + 20 + count * 4;
     const after = newOffsets + 16 + 4 * count;
     const oldAfter = offsets + read(offsets);
     const growth = after - oldAfter;
-    const free = mdat + growth;
-    const first = Math.ceil((free + 16) / 16) * 16;
+    // Replace FFmpeg's trailing wide atom with free + wide, keeping mdat
+    // on the same 1 MiB payload boundary as the reference QuickTime file.
+    const headerEnd = moov + read(moov);
+    check(headerEnd <= mdat && oldAfter <= headerEnd);
+    const free = headerEnd + growth;
+    const first = Math.ceil((free + 24) / 1048576) * 1048576;
     check(first + total < 2 ** 32);
     const out = new Uint8Array(first + total);
     const dest = new DataView(out.buffer);
     const put = (p, n) => dest.setUint32(p, n);
     out.set(movie.subarray(0, extensions));
+    // QuickTime Dither Copy and neutral operation colour.
+    dest.setUint16(vmhd + 12, 0x40);
+    for (const offset of [14,16,18]) dest.setUint16(vmhd + offset, 0x8000);
+    out[tkhd + 11] = 0x0f;
+    const now = Math.floor(Date.now() / 1000) + 2082844800;
+    for (const atom of [child(moov, "mvhd"), tkhd, child(mdia, "mdhd")]) {
+      if (movie[atom + 8] === 0) {
+        put(atom + 12, now);
+        put(atom + 16, now);
+      }
+    }
+    // Image description version and quality fields. Retain the actual vendor.
+    dest.setUint16(entry + 16, 1);
+    put(entry + 24, 0);
+    put(entry + 28, 1023);
     out.set(extra, extensions);
     out.set(movie.subarray(entry + read(entry), chunks), extensions + extra.length);
     for (const p of parents) put(p, read(p) + growth);
@@ -151,12 +180,17 @@ function encoderWorker() {
     put(newChunks + 16, 1);
     put(newChunks + 20, 1);
     put(newChunks + 24, 1);
-    out.set(movie.subarray(sizes, offsets + 16), newSizes);
+    out.set(movie.subarray(sizes, sizes + 20), newSizes);
+    put(newSizes, 20 + count * 4);
+    put(newSizes + 12, 0);
+    out.set(movie.subarray(offsets, offsets + 16), newOffsets);
     put(newOffsets, 16 + count * 4);
     put(newOffsets + 12, count);
-    out.set(movie.subarray(oldAfter, mdat), after);
-    put(free, first - 8 - free);
+    out.set(movie.subarray(oldAfter, headerEnd), after);
+    put(free, first - 16 - free);
     put(free + 4, 0x66726565);
+    put(first - 16, 8);
+    put(first - 12, 0x77696465);
     put(first - 8, total + 8);
     put(first - 4, 0x6d646174);
     src = mdat + 8;
@@ -171,6 +205,15 @@ function encoderWorker() {
       out.set([1, 1, 1, 2], target + 22);
       src += n;
       target += lengths[i];
+    }
+    // Reject a broken index before the browser opens the output for writing.
+    check(target === out.length && dest.getUint32(moov) + moov === free);
+    for (let i = 0; i < count; i++) {
+      const pos = dest.getUint32(newOffsets + 16 + 4 * i);
+      const size = dest.getUint32(newSizes + 20 + 4 * i);
+      const next = i + 1 === count ? out.length : dest.getUint32(newOffsets + 20 + 4 * i);
+      check(pos % 16 === 0 && pos + size === next && dest.getUint32(pos) === size);
+      check(dest.getUint32(pos + 4) === 0x69637066 && (out[pos + 25] & 15) === 2);
     }
     return out;
   }
