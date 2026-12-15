@@ -52,7 +52,10 @@
     const footer = portrait ? "vertical" : "horizontal";
     const opacity = Number(el("opacity").value);
     el("percent").value = opacity + "%";
-    el("size-info").textContent = w + " × " + h;
+    const factor = Number(el("png-scale").querySelector(":checked").value);
+    const dimensions = w * factor + " × " + h * factor;
+    el("size-info").textContent = dimensions;
+    el("png-size").value = dimensions + " px";
     const count = groups[0].length + groups[1].length;
     const margin = portrait ? 66 : 62;
     const baseScale = (500 + (Math.max(w, h) - 1080) * 0.15) / 626;
@@ -64,8 +67,9 @@
       const tiles = await Promise.all(keys.map(mask));
       if (ticket !== revision) return;
       canvas.style.setProperty("--ratio", w / h);
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w * factor;
+      canvas.height = h * factor;
+      ctx.setTransform(factor, 0, 0, factor, 0, 0);
       ctx.imageSmoothingQuality = "high";
       ctx.globalAlpha = opacity / 100;
       const bottom = tiles[0];
@@ -229,7 +233,7 @@
   }
 
   el("close-library").onclick = () => library.close();
-  el("dimensions").onchange = draw;
+  el("dimensions").onchange = el("png-scale").onchange = draw;
   const opacitySlider = el("opacity");
   let sliding = false;
   opacitySlider.onpointerdown = () => { sliding = true; };

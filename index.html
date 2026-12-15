@@ -225,6 +225,12 @@ button:disabled { opacity: 0.56; cursor: default; }
 
 #opacity { width: 100%; margin: 0; cursor: pointer; }
 #percent { color: var(--accent); font-variant-numeric: tabular-nums; }
+#png-size { display:block; font-variant-numeric:tabular-nums; }
+#png-scale { display:flex; padding:3px; border-radius:10px; background:var(--subtle); }
+#png-scale label { position:relative; padding:7px 15px; border-radius:7px; color:var(--muted); cursor:pointer; }
+#png-scale input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+#png-scale label:has(:checked) { background:#29374e; color:var(--accent); }
+#png-scale label:has(:focus-visible) { outline:2px solid var(--accent); }
 #png { background: var(--accent); color: #131b2b; min-height: 39px; }
 #png:hover:enabled { background: var(--accent-hover); }
 #mark-status:empty { display:none; }
@@ -589,6 +595,13 @@ nav button[aria-pressed=true], nav button[aria-pressed=true]:hover:not(:disabled
           <div class="fields">
             <div class="field-heading"><label for="opacity"><svg class="icon" aria-hidden="true"><use href="#i-blend"></use></svg>Opacity</label><output id="percent" for="opacity"></output></div>
             <div class="opacity-track"><input id="opacity" type="range" min="1" max="100" value="100"><i aria-hidden="true"></i></div>
+            <div class="field-heading">
+              <div>Export size<output id="png-size" class="format"></output></div>
+              <div id="png-scale" role="radiogroup" aria-label="Export size">
+                <label><input type="radio" name="png-scale" value="1" checked>1×</label>
+                <label><input type="radio" name="png-scale" value="2">2×</label>
+              </div>
+            </div>
             <button id="png" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Export PNG</button>
             <p id="mark-status" role="status" class="format"></p>
           </div>
@@ -1435,7 +1448,10 @@ previewReady.then(() => {
     const footer = portrait ? "vertical" : "horizontal";
     const opacity = Number(el("opacity").value);
     el("percent").value = opacity + "%";
-    el("size-info").textContent = w + " × " + h;
+    const factor = Number(el("png-scale").querySelector(":checked").value);
+    const dimensions = w * factor + " × " + h * factor;
+    el("size-info").textContent = dimensions;
+    el("png-size").value = dimensions + " px";
     const count = groups[0].length + groups[1].length;
     const margin = portrait ? 66 : 62;
     const baseScale = (500 + (Math.max(w, h) - 1080) * 0.15) / 626;
@@ -1447,8 +1463,9 @@ previewReady.then(() => {
       const tiles = await Promise.all(keys.map(mask));
       if (ticket !== revision) return;
       canvas.style.setProperty("--ratio", w / h);
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w * factor;
+      canvas.height = h * factor;
+      ctx.setTransform(factor, 0, 0, factor, 0, 0);
       ctx.imageSmoothingQuality = "high";
       ctx.globalAlpha = opacity / 100;
       const bottom = tiles[0];
@@ -1612,7 +1629,7 @@ previewReady.then(() => {
   }
 
   el("close-library").onclick = () => library.close();
-  el("dimensions").onchange = draw;
+  el("dimensions").onchange = el("png-scale").onchange = draw;
   const opacitySlider = el("opacity");
   let sliding = false;
   opacitySlider.onpointerdown = () => { sliding = true; };

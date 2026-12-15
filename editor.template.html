@@ -133,6 +133,13 @@
           <div class="fields">
             <div class="field-heading"><label for="opacity"><svg class="icon" aria-hidden="true"><use href="#i-blend"></use></svg>Opacity</label><output id="percent" for="opacity"></output></div>
             <div class="opacity-track"><input id="opacity" type="range" min="1" max="100" value="100"><i aria-hidden="true"></i></div>
+            <div class="field-heading">
+              <div>Export size<output id="png-size" class="format"></output></div>
+              <div id="png-scale" role="radiogroup" aria-label="Export size">
+                <label><input type="radio" name="png-scale" value="1" checked>1×</label>
+                <label><input type="radio" name="png-scale" value="2">2×</label>
+              </div>
+            </div>
             <button id="png" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>Export PNG</button>
             <p id="mark-status" role="status" class="format"></p>
           </div>
