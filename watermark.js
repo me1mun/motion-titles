@@ -3,7 +3,7 @@
   const canvas = el("mark"), ctx = canvas.getContext("2d");
   const library = el("library"), save = el("png"), status = el("mark-status");
   const sides = ["Top left", "Top right"];
-  const groups = [["logo_МПБ"], ["logo_60омбр"]];
+  const groups = [[], ["logo_60омбр"]];
   const images = new Map();
   let decodeQueue = Promise.resolve();
   let loaded, revision = 0, saving = false, ready = false;
