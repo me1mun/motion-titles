@@ -1,10 +1,10 @@
-FFmpeg WebAssembly core from @ffmpeg/core 0.12.10
-https://www.npmjs.com/package/@ffmpeg/core/v/0.12.10
+FFmpeg WebAssembly core from @ffmpeg/core 0.13.0
+https://www.npmjs.com/package/@ffmpeg/core/v/0.13.0
 
 The original UMD JavaScript and WASM binary are packaged together for
 offline use from a local HTML file. The FFmpeg binary has GPL enabled.
 
 Build scripts and source revisions for the core and its dependencies:
-https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.15
-https://github.com/FFmpeg/FFmpeg/tree/n5.1.4
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.13.0
+https://github.com/FFmpeg/FFmpeg/commit/946fcce07b6dcd0331c8cc609192aeff5e1924f8 (FFmpeg 9.0.2)
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html

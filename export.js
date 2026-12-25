@@ -71,190 +71,57 @@ async function prepareFrames(composition, width, fps, frames, signal) {
 // This function is evaluated inside the worker. The core is bundled as text
 // because local HTML files cannot fetch a neighboring WASM binary.
 function encoderWorker() {
-  // Only for our faststart MOV: one progressive 4444 track and a single mdat.
-  function packProRes(movie, count) {
-    const view = new DataView(movie.buffer, movie.byteOffset, movie.byteLength);
-    const read = p => view.getUint32(p);
-    function check(ok) {
-      if (!ok) throw new Error("Unexpected ProRes MOV structure.");
-    }
-    function find(start, end, name) {
-      for (let p = start; p + 8 <= end; p += read(p)) {
-        check(read(p) >= 8 && p + read(p) <= end);
-        if (String.fromCharCode(...movie.subarray(p + 4, p + 8)) === name) return p;
-      }
-      throw new Error("Missing MOV atom: " + name);
-    }
-    const mdat = find(0, movie.length, "mdat");
-    const parents = [];
-    let start = 0, end = mdat;
-    for (const name of ["moov", "trak", "mdia", "minf", "stbl"]) {
-      const p = find(start, end, name);
-      parents.push(p);
-      start = p + 8;
-      end = p + read(p);
-    }
-    const sizes = find(start, end, "stsz");
-    const chunks = find(start, end, "stsc");
-    const offsets = find(start, end, "stco");
-    const desc = find(start, end, "stsd");
-    const entry = desc + 16;
-    const [moov, trak, mdia, minf] = parents;
-    const child = (box, name) => find(box + 8, box + read(box), name);
-    const vmhd = child(minf, "vmhd");
-    const tkhd = child(trak, "tkhd");
-    const fixedSize = read(sizes + 12);
-    check(read(entry + 4) === 0x61703468 && read(sizes + 16) === count);
-    check(read(sizes) === 20 + (fixedSize ? 0 : 4 * count));
-    check(read(vmhd) === 20 && read(entry) >= 86);
-    check(chunks + read(chunks) === sizes && sizes + read(sizes) === offsets);
-    check(mdat + read(mdat) === movie.length && entry + read(entry) === desc + read(desc));
-
-    // Emit one chunk per frame. Keep the compressed pictures unchanged.
-    const lengths = new Uint32Array(count);
-    let src = mdat + 8, total = 0;
-    for (let i = 0; i < count; i++) {
-      const n = read(src);
-      check(n === (fixedSize || read(sizes + 20 + 4 * i)) && n >= 28 && src + n <= movie.length);
-      check(read(src + 4) === 0x69637066 && view.getUint16(src + 10) <= 1);
-      check(movie[src + 20] === 0xc0 && (movie[src + 25] & 15) === 2);
-      lengths[i] = Math.ceil((n + 50) / 16) * 16;
-      total += lengths[i];
-      src += n;
-    }
-    check(src === movie.length);
-    const extra = [];
-    const extensions = entry + 86;
-    for (let p = extensions; p < entry + read(entry); p += read(p)) {
-      check(read(p) >= 8 && p + read(p) <= entry + read(entry));
-      const type = read(p + 4);
-      if (![0x636f6c72, 0x6669656c, 0x70617370].includes(type)) extra.push(...movie.subarray(p,p + read(p)));
-    }
-    // Media Encoder writes colr, fiel and pasp in that order.
-    const width = view.getUint16(entry + 32);
-    const spacing = [0, 0, width >> 8, width & 255];
-    extra.unshift(0,0,0,18, 99,111,108,114, 110,99,108,99, 0,1,0,1,0,1,
-                  0,0,0,10, 102,105,101,108, 1,0,
-                  0,0,0,16, 112,97,115,112, ...spacing, ...spacing);
-    const delta = extensions + extra.length - (entry + read(entry));
-    const newChunks = chunks + delta;
-    const newSizes = newChunks + 28;
-    const newOffsets = newSizes + 20 + count * 4;
-    const after = newOffsets + 16 + 4 * count;
-    const oldAfter = offsets + read(offsets);
-    const growth = after - oldAfter;
-    // Replace FFmpeg's trailing wide atom with free + wide, keeping mdat
-    // on the same 1 MiB payload boundary as the reference QuickTime file.
-    const headerEnd = moov + read(moov);
-    check(headerEnd <= mdat && oldAfter <= headerEnd);
-    const free = headerEnd + growth;
-    const first = Math.ceil((free + 24) / 1048576) * 1048576;
-    check(first + total < 2 ** 32);
-    const out = new Uint8Array(first + total);
-    const dest = new DataView(out.buffer);
-    const put = (p, n) => dest.setUint32(p, n);
-    out.set(movie.subarray(0, extensions));
-    // QuickTime Dither Copy and neutral operation colour.
-    dest.setUint16(vmhd + 12, 0x40);
-    for (const offset of [14,16,18]) dest.setUint16(vmhd + offset, 0x8000);
-    out[tkhd + 11] = 0x0f;
-    const now = Math.floor(Date.now() / 1000) + 2082844800;
-    for (const atom of [child(moov, "mvhd"), tkhd, child(mdia, "mdhd")]) {
-      if (movie[atom + 8] === 0) {
-        put(atom + 12, now);
-        put(atom + 16, now);
-      }
-    }
-    // Image description version and quality fields. Retain the actual vendor.
-    dest.setUint16(entry + 16, 1);
-    put(entry + 24, 0);
-    put(entry + 28, 1023);
-    out.set(extra, extensions);
-    out.set(movie.subarray(entry + read(entry), chunks), extensions + extra.length);
-    for (const p of parents) put(p, read(p) + growth);
-    put(desc, read(desc) + delta);
-    put(entry, read(entry) + delta);
-    out.set(movie.subarray(chunks, chunks + 28), newChunks);
-    put(newChunks, 28);
-    put(newChunks + 12, 1);
-    put(newChunks + 16, 1);
-    put(newChunks + 20, 1);
-    put(newChunks + 24, 1);
-    out.set(movie.subarray(sizes, sizes + 20), newSizes);
-    put(newSizes, 20 + count * 4);
-    put(newSizes + 12, 0);
-    out.set(movie.subarray(offsets, offsets + 16), newOffsets);
-    put(newOffsets, 16 + count * 4);
-    put(newOffsets + 12, count);
-    out.set(movie.subarray(oldAfter, headerEnd), after);
-    put(free, first - 16 - free);
-    put(free + 4, 0x66726565);
-    put(first - 16, 8);
-    put(first - 12, 0x77696465);
-    put(first - 8, total + 8);
-    put(first - 4, 0x6d646174);
-    src = mdat + 8;
-    let target = first;
-    for (let i = 0; i < count; i++) {
-      const n = read(src);
-      put(newSizes + 20 + 4 * i, lengths[i]);
-      put(newOffsets + 16 + 4 * i, target);
-      out.set(movie.subarray(src, src + n), target);
-      put(target, lengths[i]);
-      dest.setUint16(target + 10, 1);
-      out.set([1, 1, 1, 2], target + 22);
-      src += n;
-      target += lengths[i];
-    }
-    // Reject a broken index before the browser opens the output for writing.
-    check(target === out.length && dest.getUint32(moov) + moov === free);
-    for (let i = 0; i < count; i++) {
-      const pos = dest.getUint32(newOffsets + 16 + 4 * i);
-      const size = dest.getUint32(newSizes + 20 + 4 * i);
-      const next = i + 1 === count ? out.length : dest.getUint32(newOffsets + 20 + 4 * i);
-      check(pos % 16 === 0 && pos + size === next && dest.getUint32(pos) === size);
-      check(dest.getUint32(pos + 4) === 0x69637066 && (out[pos + 25] & 15) === 2);
-    }
-    return out;
-  }
-
   self.onmessage = async ({ data }) => {
     try {
       const { wasm, motion, still, fps, movingFrames, tailFrames } = data;
-      const core = await createFFmpegCore({ wasmBinary: wasm });
+      const wasmURL = URL.createObjectURL(new Blob([wasm], { type: "application/wasm" }));
+      let core;
+      try {
+        core = await createFFmpegCore({
+          mainScriptUrlOrBlob: "#" + btoa(JSON.stringify({ wasmURL })),
+        });
+      } finally {
+        URL.revokeObjectURL(wasmURL);
+      }
+
       let log = "";
-      const execute = (args, reportFrame) => {
+      const execute = async (args, reportFrame) => {
         log = "";
         core.setLogger(({ message, type }) => {
           if (type === "stderr") log = (log + message + "\n").slice(-2000);
           const frame = /^frame=\s*(\d+)$/m.exec(message);
           if (frame && reportFrame) self.postMessage({ frame: Number(frame[1]) });
         });
-        const result = core.exec(...args);
+        const result = await core.exec(...args);
         core.reset();
         if (result !== 0) throw new Error(log || "FFmpeg exited with an error.");
       };
 
+      const color = [
+        "-color_primaries", "bt709", "-color_trc", "bt709",
+        "-colorspace", "bt709", "-color_range", "tv",
+      ];
       const format = [
         "-video_track_timescale", String(fps), "-movie_timescale", String(fps),
+        "-movflags", "+faststart+write_colr",
       ];
       const encode = (input, frames, output, reportFrame) => execute([
         "-hide_banner", "-loglevel", "error", "-progress", "pipe:1",
         "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", input,
-        "-filter_threads", "1", "-vf", "scale=out_color_matrix=bt709,format=yuva444p10le",
+        "-filter_threads", "1",
+        "-vf", "scale=out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,setsar=1,format=yuva444p10le",
         "-frames:v", String(frames), "-c:v", "prores_ks", "-threads", "1",
-        "-profile:v", "4444", "-tag:v", "ap4h", "-alpha_bits", "16",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-        ...format, "-movflags", "+faststart", output,
+        "-profile:v", "4444", "-tag:v", "ap4h", "-vendor", "apl0", "-alpha_bits", "16",
+        ...color, ...format, output,
       ], reportFrame);
 
       core.FS.writeFile("motion.png", new Uint8Array(motion));
-      encode("motion.png", movingFrames, still ? "motion.mov" : "result.mov", true);
+      await encode("motion.png", movingFrames, still ? "motion.mov" : "result.mov", true);
       core.FS.unlink("motion.png");
 
       if (still) {
         core.FS.writeFile("still.png", new Uint8Array(still));
-        encode("still.png", 1, "still.mov", false);
+        await encode("still.png", 1, "still.mov", false);
         core.FS.unlink("still.png");
         self.postMessage({ assembling: true });
 
@@ -270,15 +137,21 @@ function encoderWorker() {
           playlist.push("file still.mov", "duration " + (boundary(index + 1) - boundary(index)) + "us");
         }
         core.FS.writeFile("timeline.txt", new TextEncoder().encode(playlist.join("\n") + "\n"));
-        execute([
+        await execute([
           "-hide_banner", "-loglevel", "error",
           "-f", "concat", "-i", "timeline.txt", "-map", "0:v:0", "-c:v", "copy",
-          ...format, "-movflags", "+faststart", "result.mov",
+          ...color, ...format, "result.mov",
         ], false);
+        core.FS.unlink("motion.mov");
+        core.FS.unlink("still.mov");
+        core.FS.unlink("timeline.txt");
       }
 
       const raw = core.FS.readFile("result.mov");
-      const output = packProRes(raw, movingFrames + tailFrames);
+      core.FS.unlink("result.mov");
+      const output = raw.buffer === core.HEAPU8?.buffer || raw.byteOffset !== 0 || raw.byteLength !== raw.buffer.byteLength
+        ? raw.slice()
+        : raw;
       self.postMessage({ output }, [output.buffer]);
     } catch (error) {
       self.postMessage({ error: error.message });
@@ -286,15 +159,27 @@ function encoderWorker() {
   };
 }
 
-function encodeMovie(bundle, input, fps, signal) {
-  signal.throwIfAborted();
-  let wasm;
-  if (Uint8Array.fromBase64) wasm = Uint8Array.fromBase64(bundle.wasm);
+async function decodeWasm(bundle) {
+  const encoded = bundle.wasmGzip || bundle.wasm;
+  let bytes;
+  if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(encoded);
   else {
-    const decoded = atob(bundle.wasm);
-    wasm = new Uint8Array(decoded.length);
-    for (let i = 0; i < decoded.length; i++) wasm[i] = decoded.charCodeAt(i);
+    const decoded = atob(encoded);
+    bytes = new Uint8Array(decoded.length);
+    for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
   }
+  if (!bundle.wasmGzip) return bytes;
+  if (typeof DecompressionStream !== "function") {
+    throw new Error("This browser does not support gzip decompression for the encoder.");
+  }
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function encodeMovie(bundle, input, fps, signal) {
+  signal.throwIfAborted();
+  const wasm = await decodeWasm(bundle);
+  signal.throwIfAborted();
   const url = URL.createObjectURL(new Blob([bundle.script, "\n(", encoderWorker.toString(), ")();"], {
     type: "text/javascript",
   }));
