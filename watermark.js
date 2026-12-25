@@ -13,7 +13,7 @@
       const script = document.createElement("script");
       script.onload = resolve;
       script.onerror = () => { loaded = null; reject(new Error("Logo library unavailable")); };
-      script.src = "marks.js";
+      script.src = "marks.js?v=2";
       document.head.append(script);
     });
   }

@@ -19,11 +19,11 @@ function loadEncoderBundle() {
   if (!encoderBundle) {
     encoderBundle = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "vendor/ffmpeg-core.js";
+      script.src = "vendor/ffmpeg-core.js?v=0.13.0";
       script.onload = () => {
         script.remove();
-        if (window.titleEncoderBundle) resolve(window.titleEncoderBundle);
-        else reject(new Error("Could not load the encoder."));
+        if (window.titleEncoderBundle?.wasmGzip) resolve(window.titleEncoderBundle);
+        else reject(new Error("Could not load the encoder. Reload the page to refresh cache."));
       };
       script.onerror = () => {
         script.remove();
